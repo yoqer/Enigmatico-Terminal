@@ -128,6 +128,7 @@
 - Added `ensureOnDisk()` method to SessionManager to persist sessions immediately for ACP discovery
 - Added multiline custom input for `ask` custom answers, using the prompt-style editor without inactivity timeout while composing ([#506](https://github.com/can1357/oh-my-pi/issues/506))
 
+- Added `--worktree` to start top-level sessions in a temporary git worktree, preserving the repo-relative cwd and auto-cleaning it when left unchanged ([#452](https://github.com/can1357/oh-my-pi/issues/452))
 ### Changed
 
 - Changed autoresearch initialization to collect and validate benchmark command, metric definition, scope paths, off-limits list, and constraints before `init_experiment`
