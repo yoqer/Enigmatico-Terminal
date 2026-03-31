@@ -9,6 +9,7 @@ import {
 	type UsageLimit,
 	type UsageReport,
 } from "@oh-my-pi/pi-ai";
+import { DEFAULT_PORT } from "@oh-my-pi/pi-coding-agent/config/resolve-config-value";
 import { copyToClipboard } from "@oh-my-pi/pi-natives";
 import { Loader, Markdown, padding, Spacer, Text, visibleWidth } from "@oh-my-pi/pi-tui";
 import { formatDuration, Snowflake, setProjectDir } from "@oh-my-pi/pi-utils";
@@ -36,6 +37,7 @@ import { setSessionTerminalTitle } from "../../utils/title-generator";
 
 export class CommandController {
 	constructor(private readonly ctx: InteractiveModeContext) {}
+	#remoteServer: { port: number; url: string; stop: () => void } | undefined;
 
 	openInBrowser(urlOrPath: string): void {
 		openPath(urlOrPath);
@@ -873,6 +875,32 @@ export class CommandController {
 			}
 		}
 		this.ctx.ui.requestRender();
+	}
+
+	async handleRemoteCommand(port = DEFAULT_PORT): Promise<string | undefined> {
+		if (this.#remoteServer) {
+			this.ctx.showStatus(`Remote server already running at ${this.#remoteServer.url}`);
+			return this.#remoteServer.url;
+		}
+		try {
+			const { startRemoteServer } = await import("@oh-my-pi/omp-remote/server");
+			this.#remoteServer = await startRemoteServer(this.ctx.session, port);
+			this.ctx.showStatus(`Remote server started at ${this.#remoteServer.url}`);
+			return this.#remoteServer.url;
+		} catch (e) {
+			this.ctx.showError(`Failed to start remote server: ${e instanceof Error ? e.message : String(e)}`);
+		}
+		return;
+	}
+
+	handleRemoteExitCommand(): void {
+		if (!this.#remoteServer) {
+			this.ctx.showWarning("No remote server is running.");
+			return;
+		}
+		this.#remoteServer.stop();
+		this.#remoteServer = undefined;
+		this.ctx.showStatus("Remote server stopped.");
 	}
 }
 

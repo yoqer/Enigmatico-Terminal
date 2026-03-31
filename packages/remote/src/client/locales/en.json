@@ -1,0 +1,178 @@
+{
+	"header": {
+		"brand": "oh-my-pi",
+		"noModel": "No model",
+		"selectModelTooltip": "Click to select model",
+		"thinking": "thinking: {{level}}",
+		"streaming": "Streaming",
+		"compacting": "Compacting",
+		"settingsAriaLabel": "Settings",
+		"sessionPickerAriaLabel": "Session history"
+	},
+	"inputBar": {
+		"placeholder": "Type a message... (Enter to send, Shift+Enter for newline)",
+		"disconnectedPlaceholder": "Disconnected...",
+		"stopAriaLabel": "Stop",
+		"sendAriaLabel": "Send"
+	},
+	"messageList": {
+		"emptySymbol": "π",
+		"emptyTitle": "oh-my-pi remote",
+		"emptySubtitle": "Type a message to start"
+	},
+	"settings": {
+		"title": "Settings",
+		"thinkingLevel": "Thinking Level",
+		"steeringMode": "Steering Mode",
+		"followUpMode": "Follow-up Mode",
+		"interruptMode": "Interrupt Mode",
+		"session": "Session",
+		"allAtOnce": "All at once",
+		"oneAtATime": "One at a time",
+		"immediate": "Immediate",
+		"waitForTurnEnd": "Wait for turn end",
+		"autoCompaction": "Auto Compaction",
+		"rename": "Rename",
+		"compact": "Compact",
+		"newSession": "New Session",
+		"sessionNamePlaceholder": "Session name...",
+		"sessionId": "Session ID: {{id}}",
+		"messages": "Messages: {{count}}",
+		"queued": "Queued: {{count}}"
+	},
+	"status": {
+		"compacting": "Compacting context...",
+		"retrying": "Retrying ({{attempt}}/{{maxAttempts}})..."
+	},
+	"tool": {
+		"status": {
+			"done": "Done",
+			"error": "Error"
+		},
+		"arguments": "Arguments",
+		"result": "Result",
+		"names": {
+			"read": "Read File",
+			"write": "Write File",
+			"edit": "Edit File",
+			"bash": "Terminal",
+			"python": "Python",
+			"grep": "Search",
+			"find": "Find Files",
+			"lsp": "LSP",
+			"ask": "Ask User",
+			"task": "Subagent Task",
+			"todo_write": "Todo",
+			"fetch": "Fetch URL",
+			"web_search": "Web Search",
+			"ast_grep": "AST Search",
+			"ast_edit": "AST Edit",
+			"notebook": "Notebook",
+			"resolve": "Resolve",
+			"ssh": "SSH",
+			"inspect_image": "Inspect Image"
+		}
+	},
+	"thinking": {
+		"label": "Thinking"
+	},
+	"slashCommands": {
+		"ariaLabel": "Slash commands",
+		"descriptions": {
+			"new": "Start a new session",
+			"compact": "Compact session context",
+			"compactHint": "[focus instructions]",
+			"model": "Select model",
+			"thinking": "Set thinking level",
+			"plan": "Toggle plan mode",
+			"fast": "Toggle fast/priority mode",
+			"copy": "Copy to clipboard",
+			"dump": "Copy full transcript to clipboard",
+			"session": "Show session stats",
+			"btw": "Ask a side question",
+			"btwHint": "<question>",
+			"settings": "Open settings panel",
+			"hotkeys": "Show keyboard shortcuts",
+			"remote": "Start remote control web server",
+			"remote-exit": "Stop remote control web server"
+		},
+		"subcommands": {
+			"thinking": {
+				"off": "Disable thinking",
+				"minimal": "Minimal thinking budget",
+				"low": "Low thinking budget",
+				"medium": "Medium thinking budget",
+				"high": "High thinking budget",
+				"xhigh": "Maximum thinking budget"
+			},
+			"plan": {
+				"on": "Enable plan mode",
+				"off": "Disable plan mode",
+				"toggle": "Toggle plan mode"
+			},
+			"fast": {
+				"on": "Enable fast mode",
+				"off": "Disable fast mode",
+				"toggle": "Toggle fast mode"
+			},
+			"copy": {
+				"last": "Copy last assistant message",
+				"code": "Copy last code block",
+				"all": "Copy all code blocks",
+				"cmd": "Copy last bash/python command"
+			},
+			"session": {
+				"pick": "Switch to a different session",
+				"delete": "Delete the current session"
+			}
+		}
+	},
+	"fileTag": {
+		"ariaLabel": "File suggestions",
+		"noResults": "No files found"
+	},
+	"hotkeys": {
+		"title": "Keyboard Shortcuts",
+		"inputSection": "Input",
+		"slashSection": "Slash Commands",
+		"fileTagSection": "File Tagging",
+		"fileTagHint": "Type @query to fuzzy-search and attach file paths",
+		"keys": {
+			"enter": "Send message",
+			"shiftEnter": "Insert newline",
+			"arrowUpDown": "Navigate suggestions",
+			"tabOrEnter": "Confirm suggestion",
+			"escape": "Dismiss suggestions"
+		}
+	},
+	"sessionStats": {
+		"title": "Session Stats",
+		"messages": "Messages",
+		"user": "User",
+		"assistant": "Assistant",
+		"toolCalls": "Tool calls",
+		"tokens": "Tokens",
+		"input": "Input",
+		"output": "Output",
+		"cacheRead": "Cache read",
+		"cacheWrite": "Cache write",
+		"total": "Total",
+		"cost": "Cost",
+		"loading": "Loading..."
+	},
+	"modelSelect": {
+		"title": "Select Model",
+		"noModels": "No models available"
+	},
+	"sessionPicker": {
+		"title": "Switch Session",
+		"noSessions": "No sessions found",
+		"loading": "Loading sessions...",
+		"current": "Current",
+		"messages": "{{count}} messages",
+		"switchAriaLabel": "Switch to this session"
+	},
+	"actions": {
+		"close": "Close"
+	}
+}

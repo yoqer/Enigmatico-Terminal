@@ -110,7 +110,7 @@ async function runInteractiveMode(
 	changelogMarkdown: string | undefined,
 	notifs: (InteractiveModeNotify | null)[],
 	versionCheckPromise: Promise<string | undefined>,
-	initialMessages: string[],
+	parsedArgs: Args,
 	setExtensionUIContext: (uiContext: ExtensionUIContext, hasUI: boolean) => void,
 	lspServers: Array<{ name: string; status: "ready" | "error"; fileTypes: string[]; error?: string }> | undefined,
 	mcpManager: MCPManager | undefined,
@@ -120,6 +120,20 @@ async function runInteractiveMode(
 	const mode = new InteractiveMode(session, version, changelogMarkdown, setExtensionUIContext, lspServers, mcpManager);
 
 	await mode.init();
+
+	// Start remote control server if requested
+	if (parsedArgs.remote !== undefined) {
+		const parsedPort = parseInt(`${parsedArgs.remote}`, 10);
+		const remotePort = Number.isNaN(parsedPort) ? undefined : parsedPort;
+
+		const remoteUrl = await mode.handleRemoteCommand(remotePort);
+
+		notifs.push(
+			remoteUrl
+				? { kind: "info", message: `Remote control: ${remoteUrl}` }
+				: { kind: "error", message: `Failed to start remote server` },
+		);
+	}
 
 	versionCheckPromise
 		.then(newVersion => {
@@ -156,7 +170,7 @@ async function runInteractiveMode(
 		}
 	}
 
-	for (const message of initialMessages) {
+	for (const message of parsedArgs.messages) {
 		try {
 			await session.prompt(message);
 		} catch (error: unknown) {
@@ -786,13 +800,14 @@ export async function runRootCommand(parsed: Args, rawArgs: string[]): Promise<v
 		}
 
 		logger.endTiming();
+
 		await runInteractiveMode(
 			session,
 			VERSION,
 			changelogMarkdown,
 			notifs,
 			versionCheckPromise,
-			parsedArgs.messages,
+			parsedArgs,
 			setToolUIContext,
 			lspServers,
 			mcpManager,

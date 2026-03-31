@@ -9,6 +9,7 @@ import type { Effort, ImageContent, Model } from "@oh-my-pi/pi-ai";
 import type { BashResult } from "../../exec/bash-executor";
 import type { SessionStats } from "../../session/agent-session";
 import type { CompactionResult } from "../../session/compaction";
+import type { SessionInfo } from "../../session/session-manager";
 
 // ============================================================================
 // RPC Commands (stdin)
@@ -55,14 +56,21 @@ export type RpcCommand =
 	// Session
 	| { id?: string; type: "get_session_stats" }
 	| { id?: string; type: "export_html"; outputPath?: string }
+	| { id?: string; type: "list_sessions" }
 	| { id?: string; type: "switch_session"; sessionPath: string }
+	| { id?: string; type: "delete_session"; sessionPath: string }
 	| { id?: string; type: "branch"; entryId: string }
 	| { id?: string; type: "get_branch_messages" }
 	| { id?: string; type: "get_last_assistant_text" }
 	| { id?: string; type: "set_session_name"; name: string }
+	| { id?: string; type: "search_files"; query: string }
+	| { id?: string; type: "toggle_fast_mode" }
+	| { id?: string; type: "set_fast_mode"; enabled: boolean }
+	| { id?: string; type: "set_plan_mode"; enabled: boolean; prompt?: string }
 
 	// Messages
-	| { id?: string; type: "get_messages" };
+	| { id?: string; type: "get_messages" }
+	| { id?: string; type: "stop_remote_server" };
 
 // ============================================================================
 // RPC State
@@ -82,6 +90,8 @@ export interface RpcSessionState {
 	autoCompactionEnabled: boolean;
 	messageCount: number;
 	queuedMessageCount: number;
+	planModeEnabled: boolean;
+	fastModeEnabled: boolean;
 }
 
 // ============================================================================
@@ -154,6 +164,8 @@ export type RpcResponse =
 	// Session
 	| { id?: string; type: "response"; command: "get_session_stats"; success: true; data: SessionStats }
 	| { id?: string; type: "response"; command: "export_html"; success: true; data: { path: string } }
+	| { id?: string; type: "response"; command: "list_sessions"; success: true; data: { sessions: SessionInfo[] } }
+	| { id?: string; type: "response"; command: "delete_session"; success: true }
 	| { id?: string; type: "response"; command: "switch_session"; success: true; data: { cancelled: boolean } }
 	| { id?: string; type: "response"; command: "branch"; success: true; data: { text: string; cancelled: boolean } }
 	| {
@@ -171,10 +183,20 @@ export type RpcResponse =
 			data: { text: string | null };
 	  }
 	| { id?: string; type: "response"; command: "set_session_name"; success: true }
+	| {
+			id?: string;
+			type: "response";
+			command: "search_files";
+			success: true;
+			data: { query: string; files: Array<{ path: string; isDirectory: boolean; score: number }> };
+	  }
+	| { id?: string; type: "response"; command: "toggle_fast_mode"; success: true; data: { enabled: boolean } }
+	| { id?: string; type: "response"; command: "set_fast_mode"; success: true; data: { enabled: boolean } }
+	| { id?: string; type: "response"; command: "set_plan_mode"; success: true; data: { enabled: boolean } }
 
 	// Messages
 	| { id?: string; type: "response"; command: "get_messages"; success: true; data: { messages: AgentMessage[] } }
-
+	| { id?: string; type: "response"; command: "stop_remote_server"; success: true }
 	// Error response (any command can fail)
 	| { id?: string; type: "response"; command: string; success: false; error: string };
 
