@@ -33,6 +33,7 @@ import type { ExitPlanModeDetails } from "../tools";
 import { getEditorCommand, openInEditor } from "../utils/external-editor";
 import { popTerminalTitle, pushTerminalTitle, setSessionTerminalTitle } from "../utils/title-generator";
 import type { AssistantMessageComponent } from "./components/assistant-message";
+import { BackgroundTaskRunsComponent } from "./components/background-task-runs";
 import type { BashExecutionComponent } from "./components/bash-execution";
 import { CustomEditor } from "./components/custom-editor";
 import { DynamicBorder } from "./components/dynamic-border";
@@ -96,6 +97,8 @@ export class InteractiveMode implements InteractiveModeContext {
 	chatContainer: Container;
 	pendingMessagesContainer: Container;
 	statusContainer: Container;
+	backgroundTaskRunsContainer: Container;
+	backgroundTaskRunsComponent: BackgroundTaskRunsComponent;
 	todoContainer: Container;
 	btwContainer: Container;
 	editor: CustomEditor;
@@ -204,6 +207,10 @@ export class InteractiveMode implements InteractiveModeContext {
 		this.chatContainer = new Container();
 		this.pendingMessagesContainer = new Container();
 		this.statusContainer = new Container();
+		this.backgroundTaskRunsContainer = new Container();
+		this.backgroundTaskRunsComponent = new BackgroundTaskRunsComponent(this.ui);
+		this.backgroundTaskRunsComponent.setExpanded(this.toolOutputExpanded);
+		this.backgroundTaskRunsContainer.addChild(this.backgroundTaskRunsComponent);
 		this.todoContainer = new Container();
 		this.btwContainer = new Container();
 		this.editor = new CustomEditor(getEditorTheme());
@@ -343,6 +350,7 @@ export class InteractiveMode implements InteractiveModeContext {
 
 		this.ui.addChild(this.chatContainer);
 		this.ui.addChild(this.pendingMessagesContainer);
+		this.ui.addChild(this.backgroundTaskRunsContainer);
 		this.ui.addChild(this.statusContainer);
 		this.ui.addChild(this.todoContainer);
 		this.ui.addChild(this.btwContainer);
@@ -1368,6 +1376,10 @@ export class InteractiveMode implements InteractiveModeContext {
 
 	showOAuthSelector(mode: "login" | "logout", providerId?: string): Promise<void> {
 		return this.#selectorController.showOAuthSelector(mode, providerId);
+	}
+
+	showAccountsSelector(): void {
+		this.#selectorController.showAccountsSelector();
 	}
 
 	showHookConfirm(title: string, message: string): Promise<boolean> {

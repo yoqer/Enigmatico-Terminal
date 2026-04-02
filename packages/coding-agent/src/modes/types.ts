@@ -16,6 +16,7 @@ import type { HistoryStorage } from "../session/history-storage";
 import type { SessionContext, SessionManager } from "../session/session-manager";
 import type { ExitPlanModeDetails } from "../tools";
 import type { AssistantMessageComponent } from "./components/assistant-message";
+import type { BackgroundTaskRunsComponent } from "./components/background-task-runs";
 import type { BashExecutionComponent } from "./components/bash-execution";
 import type { CustomEditor } from "./components/custom-editor";
 import type { HookEditorComponent } from "./components/hook-editor";
@@ -60,6 +61,8 @@ export interface InteractiveModeContext {
 	chatContainer: Container;
 	pendingMessagesContainer: Container;
 	statusContainer: Container;
+	backgroundTaskRunsContainer: Container;
+	backgroundTaskRunsComponent: BackgroundTaskRunsComponent;
 	todoContainer: Container;
 	btwContainer: Container;
 	editor: CustomEditor;
@@ -208,6 +211,7 @@ export interface InteractiveModeContext {
 	showOAuthSelector(mode: "login" | "logout", providerId?: string): Promise<void>;
 	showHookConfirm(title: string, message: string): Promise<boolean>;
 	showDebugSelector(): void;
+	showAccountsSelector(): void;
 
 	// Input handling
 	handleCtrlC(): void;

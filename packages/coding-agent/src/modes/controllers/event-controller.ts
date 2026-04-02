@@ -562,6 +562,20 @@ export class EventController {
 			case "todo_auto_clear":
 				await this.ctx.reloadTodos();
 				break;
+
+			case "credential_switched": {
+				if (event.fromProvider) {
+					this.ctx.showStatus(
+						`All ${event.fromProvider} accounts rate-limited, falling back to ${event.provider}`,
+					);
+				} else {
+					const account = event.fromEmail ?? event.provider;
+					this.ctx.showStatus(`Rate limited ${account}, switching to next account`);
+				}
+				this.ctx.statusLine.invalidate();
+				this.ctx.ui.requestRender();
+				break;
+			}
 		}
 	}
 

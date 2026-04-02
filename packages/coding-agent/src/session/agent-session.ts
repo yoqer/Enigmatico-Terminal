@@ -179,7 +179,14 @@ export type AgentSessionEvent =
 	| { type: "retry_fallback_succeeded"; model: string; role: string }
 	| { type: "ttsr_triggered"; rules: Rule[] }
 	| { type: "todo_reminder"; todos: TodoItem[]; attempt: number; maxAttempts: number }
-	| { type: "todo_auto_clear" };
+	| { type: "todo_auto_clear" }
+	| {
+			type: "credential_switched";
+			provider: string;
+			email?: string;
+			fromProvider?: string;
+			fromEmail?: string;
+	  };
 
 /** Listener function for agent session events */
 export type AgentSessionEventListener = (event: AgentSessionEvent) => void;
@@ -5137,7 +5144,7 @@ export class AgentSession {
 			);
 			if (switched) {
 				switchedCredential = true;
-				delayMs = 0;
+				delayMs = 1000;
 			} else if (retryAfterMs > delayMs) {
 				// No more accounts to switch to — wait out the backoff
 				delayMs = retryAfterMs;
@@ -5149,7 +5156,7 @@ export class AgentSession {
 			this.#noteRetryFallbackCooldown(currentSelector, parsedRetryAfterMs, errorMessage);
 			switchedModel = await this.#tryRetryModelFallback(currentSelector);
 			if (switchedModel) {
-				delayMs = 0;
+				delayMs = 1000;
 			} else if (parsedRetryAfterMs && parsedRetryAfterMs > delayMs) {
 				delayMs = parsedRetryAfterMs;
 			}
@@ -6407,5 +6414,59 @@ export class AgentSession {
 	 */
 	get extensionRunner(): ExtensionRunner | undefined {
 		return this.#extensionRunner;
+	}
+
+	async retryFailedTasks(): Promise<{
+		count: number;
+		info: Array<{ id: string; tokens: number; toolCount: number; lastTool?: string; description?: string }>;
+	} | null> {
+		const taskTool = this.#toolRegistry.get("task") as
+			| {
+					failedTasks?: readonly {
+						id: string;
+						tokens: number;
+						toolCount: number;
+						lastTool?: string;
+						description?: string;
+					}[];
+					retry?: (onUpdate?: (status: string) => void) => Promise<{ summary: string } | null>;
+					recoverFailedTasksFromHistory?: (messages: AgentMessage[]) => Promise<void>;
+			  }
+			| undefined;
+		if (!taskTool?.retry) return null;
+
+		if ((!taskTool.failedTasks || taskTool.failedTasks.length === 0) && taskTool.recoverFailedTasksFromHistory) {
+			await taskTool.recoverFailedTasksFromHistory(this.agent.state.messages);
+		}
+
+		if (!taskTool.failedTasks?.length) return null;
+
+		const info = taskTool.failedTasks.map(t => ({
+			id: t.id,
+			tokens: t.tokens,
+			toolCount: t.toolCount,
+			lastTool: t.lastTool,
+			description: t.description,
+		}));
+		const count = info.length;
+
+		const result = await taskTool.retry(status => {
+			logger.debug("Task retry progress", { status });
+		});
+		if (result) {
+			const message = `<retried-task-results>\n${result.summary}\n</retried-task-results>`;
+			void this.followUp(message);
+		}
+
+		return { count, info };
+	}
+
+	async recoverFailedTasks(): Promise<void> {
+		const taskTool = this.#toolRegistry.get("task") as
+			| { recoverFailedTasksFromHistory?: (messages: AgentMessage[]) => Promise<void> }
+			| undefined;
+		if (taskTool?.recoverFailedTasksFromHistory) {
+			await taskTool.recoverFailedTasksFromHistory(this.agent.state.messages);
+		}
 	}
 }
