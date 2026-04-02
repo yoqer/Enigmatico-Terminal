@@ -188,6 +188,7 @@ export default class Accounts extends Command {
 	static args = {};
 
 	async run(): Promise<void> {
+		const { flags } = await this.parse(Accounts);
 		const authStorage = await discoverAuthStorage();
 		await authStorage.reload();
 
@@ -228,7 +229,7 @@ export default class Accounts extends Command {
 		}
 
 		// Prune unidentifiable accounts
-		if (process.argv.includes("--prune")) {
+		if (flags.prune) {
 			let pruned = 0;
 			for (const provider of providers) {
 				const infos = authStorage.getAccountInfos(provider);
@@ -241,7 +242,7 @@ export default class Accounts extends Command {
 						toRemove.push(i);
 					}
 				}
-				if (toRemove.length > 0 && toRemove.length < infos.length) {
+				if (toRemove.length > 0) {
 					const allCreds = infos.map(info => info.credential);
 					for (const idx of toRemove) {
 						allCreds.splice(idx, 1);
@@ -260,7 +261,7 @@ export default class Accounts extends Command {
 		}
 
 		// Show detailed view for each
-		if (process.argv.includes("--detail")) {
+		if (flags.detail) {
 			process.stdout.write(chalk.bold("\nAccount Details\n"));
 			for (const provider of providers) {
 				const infos = authStorage.getAccountInfos(provider);

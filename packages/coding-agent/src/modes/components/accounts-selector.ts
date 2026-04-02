@@ -147,7 +147,7 @@ export class AccountsSelectorComponent extends Container {
 		this.#renderList();
 
 		if (this.#authStorage.list().length === 0) {
-			onAddAccount("");
+			queueMicrotask(() => onAddAccount(""));
 		}
 
 		this.#fetchUsage();

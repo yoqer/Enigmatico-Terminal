@@ -447,6 +447,7 @@ export class AgentSession {
 	#retryPromise: Promise<void> | undefined = undefined;
 	#retryResolve: (() => void) | undefined = undefined;
 	#activeRetryFallback: ActiveRetryFallbackState | undefined = undefined;
+	#hasRetriedTasks = false;
 	// Todo completion reminder state
 	#todoReminderCount = 0;
 	#todoPhases: TodoPhase[] = [];
@@ -6435,7 +6436,11 @@ export class AgentSession {
 			| undefined;
 		if (!taskTool?.retry) return null;
 
-		if ((!taskTool.failedTasks || taskTool.failedTasks.length === 0) && taskTool.recoverFailedTasksFromHistory) {
+		if (
+			(!taskTool.failedTasks || taskTool.failedTasks.length === 0) &&
+			taskTool.recoverFailedTasksFromHistory &&
+			!this.#hasRetriedTasks
+		) {
 			await taskTool.recoverFailedTasksFromHistory(this.agent.state.messages);
 		}
 
@@ -6449,14 +6454,18 @@ export class AgentSession {
 			description: t.description,
 		}));
 		const count = info.length;
+		this.#hasRetriedTasks = true;
 
-		const result = await taskTool.retry(status => {
-			logger.debug("Task retry progress", { status });
-		});
-		if (result) {
-			const message = `<retried-task-results>\n${result.summary}\n</retried-task-results>`;
-			void this.followUp(message);
-		}
+		void taskTool
+			.retry(status => {
+				logger.debug("Task retry progress", { status });
+			})
+			.then(result => {
+				if (result) {
+					const message = `<retried-task-results>\n${result.summary}\n</retried-task-results>`;
+					void this.followUp(message);
+				}
+			});
 
 		return { count, info };
 	}

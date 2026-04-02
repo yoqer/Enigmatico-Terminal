@@ -296,9 +296,12 @@ export class TaskTool implements AgentTool<TaskSchema, TaskToolDetails, Theme> {
 
 		onUpdate?.(`Retrying ${tasks.length} failed task(s)...`);
 
+		const maxConcurrency = this.session.settings.get("task.maxConcurrency");
+		const semaphore = new Semaphore(maxConcurrency);
 		const results = await Promise.all(
 			tasks.map(async (failed, index) => {
 				onUpdate?.(`Resuming ${failed.id} (${failed.tokens} tokens, ${failed.toolCount} tools used)...`);
+				await semaphore.acquire();
 				try {
 					const result = await runSubprocess({
 						...failed.executorOptions,
@@ -311,7 +314,6 @@ export class TaskTool implements AgentTool<TaskSchema, TaskToolDetails, Theme> {
 							);
 						},
 					});
-
 					if (result.exitCode !== 0) {
 						this.#failedTasks.push({
 							...failed,
@@ -320,7 +322,6 @@ export class TaskTool implements AgentTool<TaskSchema, TaskToolDetails, Theme> {
 							error: result.error ?? result.stderr,
 						});
 					}
-
 					return result;
 				} catch (err) {
 					const message = err instanceof Error ? err.message : String(err);
@@ -341,6 +342,8 @@ export class TaskTool implements AgentTool<TaskSchema, TaskToolDetails, Theme> {
 						modelOverride: failed.executorOptions.modelOverride,
 						error: message,
 					} satisfies SingleResult;
+				} finally {
+					semaphore.release();
 				}
 			}),
 		);
