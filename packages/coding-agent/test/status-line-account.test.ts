@@ -8,15 +8,19 @@ beforeAll(async () => {
 	await initTheme();
 });
 
-function createAccountContext(): SegmentContext {
-	const credential: OAuthCredential = {
+function createCredential(email: string, accountId: string): OAuthCredential {
+	return {
 		type: "oauth",
 		refresh: "refresh-token",
 		access: "access-token",
-		email: "dev@example.com",
-		accountId: "acct_1234567890",
+		email,
+		accountId,
 		expires: 0,
 	};
+}
+
+function createAccountContext(): SegmentContext {
+	const credential = createCredential("dev@example.com", "acct_1234567890");
 
 	return {
 		session: {
@@ -67,5 +71,21 @@ describe("status line account segment", () => {
 		expect(rendered.content).toContain("Anthropic");
 		expect(rendered.content).toContain("dev@example.com");
 		expect(rendered.content).toContain("(2/3)");
+	});
+
+	it("shows the active account even when only one account exists", () => {
+		const context = createAccountContext();
+		const authStorage = context.session.modelRegistry.authStorage as unknown as {
+			getAccountStatus: () => { activeIndex: number; active: number; total: number } | undefined;
+			getAccountInfos: () => Array<{ credential: OAuthCredential }>;
+		};
+		authStorage.getAccountStatus = () => undefined;
+		authStorage.getAccountInfos = () => [{ credential: createCredential("solo@example.com", "acct_solo") }];
+
+		const rendered = renderSegment("account", context);
+
+		expect(rendered.visible).toBe(true);
+		expect(rendered.content).toContain("solo@example.com");
+		expect(rendered.content).not.toContain("(1/1)");
 	});
 });

@@ -952,13 +952,21 @@ for (const command of BUILTIN_SLASH_COMMAND_REGISTRY) {
 }
 
 /** Builtin command metadata used for slash-command autocomplete and help text. */
-export const BUILTIN_SLASH_COMMAND_DEFS: ReadonlyArray<BuiltinSlashCommand> = BUILTIN_SLASH_COMMAND_REGISTRY.map(
-	command => ({
-		name: command.name,
-		description: command.description,
-		subcommands: command.subcommands,
-		inlineHint: command.inlineHint,
-	}),
+export const BUILTIN_SLASH_COMMAND_DEFS: ReadonlyArray<BuiltinSlashCommand> = BUILTIN_SLASH_COMMAND_REGISTRY.flatMap(
+	command => [
+		{
+			name: command.name,
+			description: command.description,
+			subcommands: command.subcommands,
+			inlineHint: command.inlineHint,
+		},
+		...(command.aliases ?? []).map(alias => ({
+			name: alias,
+			description: `${command.description} (alias for /${command.name})`,
+			subcommands: command.subcommands,
+			inlineHint: command.inlineHint,
+		})),
+	],
 );
 
 /**

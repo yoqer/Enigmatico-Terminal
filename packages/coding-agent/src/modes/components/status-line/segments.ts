@@ -376,11 +376,14 @@ const accountSegment: StatusLineSegment = {
 		const model = ctx.session.state.model;
 		if (!model) return { content: "", visible: false };
 		const authStorage = ctx.session.modelRegistry.authStorage;
-		const status = authStorage.getAccountStatus(model.provider, ctx.session.sessionId);
-		if (!status) return { content: "", visible: false };
 		const infos = authStorage.getAccountInfos(model.provider);
-		const activeInfo = infos[status.activeIndex];
-		let label = `${status.activeIndex + 1}`;
+		if (infos.length === 0) return { content: "", visible: false };
+		const status = authStorage.getAccountStatus(model.provider, ctx.session.sessionId);
+		const activeIndex = status?.activeIndex ?? 0;
+		const activeCount = status?.active ?? 1;
+		const totalCount = status?.total ?? infos.length;
+		const activeInfo = infos[activeIndex] ?? infos[0];
+		let label = `${activeIndex + 1}`;
 		if (activeInfo?.credential.type === "oauth") {
 			const oauth = activeInfo.credential as OAuthCredential;
 			const email = oauth.email;
@@ -390,9 +393,10 @@ const accountSegment: StatusLineSegment = {
 				label = oauth.accountId.length > 12 ? oauth.accountId.slice(0, 12) : oauth.accountId;
 			}
 		}
-		const color = status.active === status.total ? ("success" as const) : ("warning" as const);
+		const color = activeCount === totalCount ? ("success" as const) : ("warning" as const);
 		const providerName = PROVIDER_SHORT_NAMES[model.provider] ?? model.provider;
-		const content = theme.fg(color, `${providerName} ${label} (${status.active}/${status.total})`);
+		const countText = totalCount > 1 ? ` (${activeCount}/${totalCount})` : "";
+		const content = theme.fg(color, `${providerName} ${label}${countText}`);
 		return { content, visible: true };
 	},
 };
