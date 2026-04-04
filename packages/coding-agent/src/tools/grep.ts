@@ -167,6 +167,8 @@ export class GrepTool implements AgentTool<typeof grepSchema, GrepToolDetails> {
 			const internalLimit = Math.min(effectiveLimit * 5, 2000);
 
 			// Run grep
+			const timeoutSeconds = this.session.settings.get("grep.timeout");
+			const timeoutMs = timeoutSeconds > 0 ? timeoutSeconds * 1000 : undefined;
 			let result: GrepResult;
 			try {
 				result = await grep(
@@ -186,13 +188,20 @@ export class GrepTool implements AgentTool<typeof grepSchema, GrepToolDetails> {
 						contextAfter: normalizedContextAfter,
 						maxColumns: DEFAULT_MAX_COLUMN,
 						mode: effectiveOutputMode,
+						timeoutMs,
 					},
 					undefined,
 					this.session.searchDb,
 				);
 			} catch (err) {
-				if (err instanceof Error && err.message.startsWith("regex parse error")) {
-					throw new ToolError(err.message);
+				if (
+					err instanceof Error &&
+					(err.message.startsWith("regex parse error") || err.message.includes("Aborted: Timeout"))
+				) {
+					const message = err.message.includes("Aborted: Timeout")
+						? `Grep timed out after ${timeoutSeconds}s. The search scope is too broad — narrow it by specifying a more specific \`path\`, adding a \`glob\` filter, or using a more specific pattern.`
+						: err.message;
+					throw new ToolError(message);
 				}
 				throw err;
 			}

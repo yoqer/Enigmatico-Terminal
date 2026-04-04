@@ -115,6 +115,14 @@ export interface StoredAuthCredential {
 	disabledCause: string | null;
 }
 
+export interface AccountInfo {
+	id: number;
+	provider: string;
+	credential: AuthCredential;
+	blocked: boolean;
+	blockedUntil?: number;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // AuthStorage Options
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1944,6 +1952,67 @@ export class AuthStorage {
 
 		// Fall back to custom resolver (e.g., models.json custom providers)
 		return this.#fallbackResolver?.(provider) ?? undefined;
+	}
+
+	/**
+	 * Get account info for all credentials of a provider.
+	 */
+	getAccountInfos(provider: string): AccountInfo[] {
+		const stored = this.#getStoredCredentials(provider);
+		const now = Date.now();
+		return stored.map((entry, index) => {
+			const providerKey = this.#getProviderTypeKey(provider, entry.credential.type);
+			const backoffMap = this.#credentialBackoff.get(providerKey);
+			const blockedUntil = backoffMap?.get(index);
+			const blocked = blockedUntil !== undefined && blockedUntil > now;
+			return {
+				id: entry.id,
+				provider,
+				credential: entry.credential,
+				blocked,
+				blockedUntil: blocked ? blockedUntil : undefined,
+			};
+		});
+	}
+
+	/**
+	 * Returns the active credential index for a session, plus total count and active count.
+	 * Returns undefined if the provider has 0 or 1 credentials (no switching possible).
+	 */
+	getAccountStatus(
+		provider: string,
+		sessionId?: string,
+	): { activeIndex: number; total: number; active: number } | undefined {
+		const credentials = this.#getCredentialsForProvider(provider);
+		if (credentials.length <= 1) return undefined;
+		const sessionCred = this.#getSessionCredential(provider, sessionId);
+		const activeIndex = sessionCred?.index ?? 0;
+		let active = 0;
+		for (let i = 0; i < credentials.length; i++) {
+			const cred = credentials[i];
+			if (cred.type === "oauth") {
+				const oauth = cred as OAuthCredential;
+				if (oauth.expires && oauth.expires < Date.now() / 1000) continue;
+			}
+			const providerKey = this.#getProviderTypeKey(provider, cred.type);
+			if (!this.#isCredentialBlocked(providerKey, i)) {
+				active++;
+			}
+		}
+		return { activeIndex, total: credentials.length, active };
+	}
+
+	/**
+	 * Force the active credential for a provider/session to a specific index.
+	 * Returns true if the switch was applied.
+	 */
+	setActiveAccount(provider: string, sessionId: string | undefined, credentialIndex: number): boolean {
+		if (!sessionId) return false;
+		const credentials = this.#getCredentialsForProvider(provider);
+		if (credentialIndex < 0 || credentialIndex >= credentials.length) return false;
+		const cred = credentials[credentialIndex];
+		this.#recordSessionCredential(provider, sessionId, cred.type, credentialIndex);
+		return true;
 	}
 }
 

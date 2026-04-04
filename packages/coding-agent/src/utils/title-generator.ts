@@ -16,6 +16,17 @@ import { toReasoningEffort } from "../thinking";
 const TITLE_SYSTEM_PROMPT = renderPromptTemplate(titleSystemPrompt);
 
 const DEFAULT_TERMINAL_TITLE = "π";
+/** User-set title override. When set, auto-generated titles are suppressed. */
+let userTitleOverride: string | undefined;
+
+export function setUserTitleOverride(title: string | undefined): void {
+	userTitleOverride = title;
+}
+
+export function hasUserTitleOverride(): boolean {
+	return userTitleOverride !== undefined;
+}
+
 const TERMINAL_TITLE_CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/g;
 
 const MAX_INPUT_CHARS = 2000;
@@ -167,6 +178,7 @@ export function setTerminalTitle(title: string): void {
 }
 
 export function setSessionTerminalTitle(sessionName: string | undefined, cwd?: string): void {
+	if (userTitleOverride !== undefined) return; // Don't overwrite user's title
 	setTerminalTitle(formatSessionTerminalTitle(sessionName, cwd));
 }
 
