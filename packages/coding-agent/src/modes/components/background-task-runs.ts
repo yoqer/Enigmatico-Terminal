@@ -1,4 +1,5 @@
 import { Container, Text, type TUI } from "@oh-my-pi/pi-tui";
+import type { AgentSession, AsyncJobSnapshotItem } from "../../session/agent-session";
 import type { AgentProgress, TaskBackgroundRunEvent } from "../../task/types";
 import {
 	formatDuration,
@@ -18,6 +19,7 @@ type RunState = {
 
 export class BackgroundTaskRunsComponent extends Container {
 	#ui: TUI;
+	#session: AgentSession;
 	#text: Text;
 	#expanded = false;
 	#spinnerFrame = 0;
@@ -25,9 +27,10 @@ export class BackgroundTaskRunsComponent extends Container {
 
 	#runs = new Map<string, RunState>();
 
-	constructor(ui: TUI) {
+	constructor(ui: TUI, session: AgentSession) {
 		super();
 		this.#ui = ui;
+		this.#session = session;
 		this.#text = new Text("", 0, 0);
 		this.addChild(this.#text);
 	}
@@ -40,6 +43,12 @@ export class BackgroundTaskRunsComponent extends Container {
 	override invalidate(): void {
 		super.invalidate();
 		this.#updateDisplay();
+	}
+
+	override render(width: number): string[] {
+		this.#updateSpinnerAnimation();
+		this.#updateDisplay();
+		return super.render(width);
 	}
 
 	stopAnimation(): void {
@@ -86,7 +95,9 @@ export class BackgroundTaskRunsComponent extends Container {
 	}
 
 	#updateSpinnerAnimation(): void {
-		const hasRunning = Array.from(this.#runs.values()).some(r => !r.completed && !r.resultsInserted);
+		const hasLegacyRunning = Array.from(this.#runs.values()).some(r => !r.completed && !r.resultsInserted);
+		const hasAsyncRunning = (this.#session.getAsyncJobSnapshot()?.running.length ?? 0) > 0;
+		const hasRunning = hasLegacyRunning || hasAsyncRunning;
 		if (hasRunning && !this.#spinnerInterval) {
 			this.#spinnerInterval = setInterval(() => {
 				const frames = getSymbolTheme().spinnerFrames;
@@ -101,7 +112,6 @@ export class BackgroundTaskRunsComponent extends Container {
 	}
 
 	#formatRunId(runId: string): string {
-		// keep it stable but short
 		return runId.length > 8 ? runId.slice(0, 8) : runId;
 	}
 
@@ -163,7 +173,6 @@ export class BackgroundTaskRunsComponent extends Container {
 			}
 		}
 
-		// Expanded: show full outputs for completed/failed/aborted agents (only if available)
 		if (this.#expanded && progress.status !== "running" && progress.result) {
 			const raw =
 				(progress.result.output && progress.result.output.trim().length > 0
@@ -182,13 +191,34 @@ export class BackgroundTaskRunsComponent extends Container {
 		return lines;
 	}
 
+	#renderAsyncJob(job: AsyncJobSnapshotItem): string {
+		const frames = getSymbolTheme().spinnerFrames;
+		const spinner = frames.length > 0 ? frames[this.#spinnerFrame % frames.length] : theme.status.running;
+		const label = truncateToWidth(replaceTabs(job.label || job.id), TRUNCATE_LENGTHS.LINE);
+		return `${theme.fg("dim", theme.tree.branch)} ${theme.fg("accent", spinner)} ${theme.fg("dim", `[${job.type}]`)} ${theme.fg("accent", label)} ${theme.fg("dim", `(${formatDuration(Math.max(0, Date.now() - job.startTime))})`)}`;
+	}
+
 	#updateDisplay(): void {
 		const visibleRuns = Array.from(this.#runs.entries())
 			.filter(([, r]) => !r.resultsInserted)
 			.sort((a, b) => a[1].lastUpdateMs - b[1].lastUpdateMs);
 
 		if (visibleRuns.length === 0) {
-			this.#text.setText("");
+			const runningJobs = this.#session.getAsyncJobSnapshot()?.running ?? [];
+			if (runningJobs.length === 0) {
+				this.#text.setText("");
+				return;
+			}
+			const lines = ["", theme.bold(theme.fg("accent", "Background jobs"))];
+			const maxJobs = this.#expanded ? PREVIEW_LIMITS.EXPANDED_LINES : PREVIEW_LIMITS.COLLAPSED_LINES;
+			for (const job of runningJobs.slice(0, maxJobs)) {
+				lines.push(this.#renderAsyncJob(job));
+			}
+			const remaining = runningJobs.length - Math.min(runningJobs.length, maxJobs);
+			if (remaining > 0) {
+				lines.push(theme.fg("dim", `… ${remaining} more jobs`));
+			}
+			this.#text.setText(lines.join("\n"));
 			return;
 		}
 
@@ -234,7 +264,7 @@ export class BackgroundTaskRunsComponent extends Container {
 					`${runContinue}${theme.fg("dim", theme.tree.branch)}`,
 					`${runContinue}${theme.fg("dim", theme.tree.vertical)}  `,
 				);
-				for (const l of agentLines) lines.push(l);
+				for (const line of agentLines) lines.push(line);
 			}
 
 			const remaining = progress.length - agentsToShow.length;

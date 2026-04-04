@@ -52,6 +52,7 @@ function createContext(): {
 		abortPython: ReturnType<typeof vi.fn>;
 		addMessageToChat: ReturnType<typeof vi.fn>;
 		cancelPendingSubmission: ReturnType<typeof vi.fn>;
+		canResume: ReturnType<typeof vi.fn>;
 		clearQueue: ReturnType<typeof vi.fn>;
 		ensureLoadingAnimation: ReturnType<typeof vi.fn>;
 		handleBtwCommand: ReturnType<typeof vi.fn>;
@@ -60,6 +61,7 @@ function createContext(): {
 		onInputCallback: ReturnType<typeof vi.fn>;
 		prompt: ReturnType<typeof vi.fn>;
 		requestRender: ReturnType<typeof vi.fn>;
+		resume: ReturnType<typeof vi.fn>;
 		startPendingSubmission: ReturnType<typeof vi.fn>;
 	};
 } {
@@ -69,10 +71,12 @@ function createContext(): {
 	const abortPython = vi.fn();
 	const addMessageToChat = vi.fn();
 	const cancelPendingSubmission = vi.fn(() => false);
+	const canResume = vi.fn(() => false);
 	const clearQueue = vi.fn(() => ({ steering: [], followUp: [] }));
 	const onInputCallback = vi.fn();
 	const prompt = vi.fn();
 	const requestRender = vi.fn();
+	const resume = vi.fn();
 	const handleBtwCommand = vi.fn(async () => {});
 	const handleBtwEscape = vi.fn(() => true);
 	const hasActiveBtw = vi.fn(() => false);
@@ -118,8 +122,10 @@ function createContext(): {
 			abort,
 			abortBash,
 			abortPython,
+			canResume,
 			clearQueue,
 			prompt,
+			resume,
 		} as unknown as InteractiveModeContext["session"],
 		sessionManager: {
 			getSessionName: () => "existing session",
@@ -162,6 +168,7 @@ function createContext(): {
 			abortPython,
 			addMessageToChat,
 			cancelPendingSubmission,
+			canResume,
 			clearQueue,
 			ensureLoadingAnimation,
 			handleBtwCommand,
@@ -170,6 +177,7 @@ function createContext(): {
 			onInputCallback,
 			prompt,
 			requestRender,
+			resume,
 			startPendingSubmission,
 		},
 	};
@@ -308,5 +316,19 @@ describe("InputController escape behavior", () => {
 		expect(spies.cancelPendingSubmission).not.toHaveBeenCalled();
 		expect(spies.clearQueue).not.toHaveBeenCalled();
 		expect(spies.abort).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("InputController submit behavior", () => {
+	it("resumes the session on empty submit after an aborted turn", async () => {
+		const { ctx, editor, spies } = createContext();
+		spies.canResume.mockReturnValue(true);
+		const controller = new InputController(ctx);
+
+		controller.setupEditorSubmitHandler();
+		await editor.onSubmit?.("");
+
+		expect(spies.resume).toHaveBeenCalledTimes(1);
+		expect(spies.prompt).not.toHaveBeenCalled();
 	});
 });

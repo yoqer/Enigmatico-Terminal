@@ -208,7 +208,7 @@ export class InteractiveMode implements InteractiveModeContext {
 		this.pendingMessagesContainer = new Container();
 		this.statusContainer = new Container();
 		this.backgroundTaskRunsContainer = new Container();
-		this.backgroundTaskRunsComponent = new BackgroundTaskRunsComponent(this.ui);
+		this.backgroundTaskRunsComponent = new BackgroundTaskRunsComponent(this.ui, session);
 		this.backgroundTaskRunsComponent.setExpanded(this.toolOutputExpanded);
 		this.backgroundTaskRunsContainer.addChild(this.backgroundTaskRunsComponent);
 		this.todoContainer = new Container();

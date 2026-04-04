@@ -1,5 +1,5 @@
 import { INTENT_FIELD } from "@oh-my-pi/pi-agent-core";
-import type { ImageContent } from "@oh-my-pi/pi-ai";
+import { type ImageContent, isRetryableError as isTransportRetryableError } from "@oh-my-pi/pi-ai";
 import { Loader, TERMINAL, Text } from "@oh-my-pi/pi-tui";
 import { settings } from "../../config/settings";
 import { AssistantMessageComponent } from "../../modes/components/assistant-message";
@@ -237,9 +237,15 @@ export class EventController {
 						const retryAttempt = this.ctx.session.retryAttempt;
 						errorMessage =
 							retryAttempt > 0
-								? `Aborted after ${retryAttempt} retry attempt${retryAttempt > 1 ? "s" : ""}`
-								: "Operation aborted";
+								? `Aborted after ${retryAttempt} retry attempt${retryAttempt > 1 ? "s" : ""} — Enter to resume`
+								: "Operation aborted — Enter to resume";
 						this.ctx.streamingMessage.errorMessage = errorMessage;
+					}
+					if (this.ctx.streamingMessage.stopReason === "error" && this.ctx.streamingMessage.errorMessage) {
+						const msg = this.ctx.streamingMessage.errorMessage;
+						if (isTransportRetryableError(new Error(msg))) {
+							this.ctx.streamingMessage.errorMessage = `${msg} — Enter to resume`;
+						}
 					}
 					if (this.ctx.session.isTtsrAbortPending && this.ctx.streamingMessage.stopReason === "aborted") {
 						const msgWithoutAbort = { ...this.ctx.streamingMessage, stopReason: "stop" as const };

@@ -4,6 +4,7 @@ import { ThinkingLevel } from "@oh-my-pi/pi-agent-core";
 import { TERMINAL } from "@oh-my-pi/pi-tui";
 import { formatDuration, formatNumber, getProjectDir, relativePathWithinRoot } from "@oh-my-pi/pi-utils";
 import { theme } from "../../../modes/theme/theme";
+import type { OAuthCredential } from "../../../session/auth-storage";
 import { shortenPath } from "../../../tools/render-utils";
 import { getContextUsageLevel, getContextUsageThemeColor } from "./context-thresholds";
 import type { RenderedSegment, SegmentContext, StatusLineSegment, StatusLineSegmentId } from "./types";
@@ -29,6 +30,21 @@ function stripDisplayRoot(pwd: string): string {
 function normalizePremiumRequests(value: number): number {
 	return Math.round((value + Number.EPSILON) * 100) / 100;
 }
+
+const PROVIDER_SHORT_NAMES: Record<string, string> = {
+	anthropic: "Anthropic",
+	"openai-codex": "OpenAI",
+	"kimi-code": "Kimi",
+	"github-copilot": "Copilot",
+	"google-gemini-cli": "Gemini",
+	"google-antigravity": "Antigravity",
+	cursor: "Cursor",
+	opencode: "OpenCode",
+	zai: "Z.AI",
+	"minimax-code": "MiniMax",
+	"minimax-code-cn": "MiniMax CN",
+	perplexity: "Perplexity",
+};
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Segment Implementations
@@ -354,6 +370,33 @@ const cacheWriteSegment: StatusLineSegment = {
 	},
 };
 
+const accountSegment: StatusLineSegment = {
+	id: "account",
+	render(ctx) {
+		const model = ctx.session.state.model;
+		if (!model) return { content: "", visible: false };
+		const authStorage = ctx.session.modelRegistry.authStorage;
+		const status = authStorage.getAccountStatus(model.provider, ctx.session.sessionId);
+		if (!status) return { content: "", visible: false };
+		const infos = authStorage.getAccountInfos(model.provider);
+		const activeInfo = infos[status.activeIndex];
+		let label = `${status.activeIndex + 1}`;
+		if (activeInfo?.credential.type === "oauth") {
+			const oauth = activeInfo.credential as OAuthCredential;
+			const email = oauth.email;
+			if (email) {
+				label = email;
+			} else if (oauth.accountId) {
+				label = oauth.accountId.length > 12 ? oauth.accountId.slice(0, 12) : oauth.accountId;
+			}
+		}
+		const color = status.active === status.total ? ("success" as const) : ("warning" as const);
+		const providerName = PROVIDER_SHORT_NAMES[model.provider] ?? model.provider;
+		const content = theme.fg(color, `${providerName} ${label} (${status.active}/${status.total})`);
+		return { content, visible: true };
+	},
+};
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Segment Registry
 // ═══════════════════════════════════════════════════════════════════════════
@@ -361,6 +404,7 @@ const cacheWriteSegment: StatusLineSegment = {
 export const SEGMENTS: Record<StatusLineSegmentId, StatusLineSegment> = {
 	pi: piSegment,
 	model: modelSegment,
+	account: accountSegment,
 	plan_mode: planModeSegment,
 	path: pathSegment,
 	git: gitSegment,

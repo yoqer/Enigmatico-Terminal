@@ -37,6 +37,7 @@ import { AssistantMessageEventStream } from "../utils/event-stream";
 import { finalizeErrorMessage, type RawHttpRequestDump } from "../utils/http-inspector";
 import { createFirstEventWatchdog, getStreamFirstEventTimeoutMs, markFirstStreamEvent } from "../utils/idle-iterator";
 import { parseStreamingJson } from "../utils/json-parse";
+import { isRetryableError as isTransportRetryableError } from "../utils/retry";
 import {
 	buildCopilotDynamicHeaders,
 	hasCopilotVisionInput,
@@ -574,13 +575,10 @@ function isTransientStreamParseError(error: unknown): boolean {
 }
 
 export function isProviderRetryableError(error: unknown): boolean {
+	if (isTransportRetryableError(error)) return true;
 	if (!(error instanceof Error)) return false;
 	const msg = error.message.toLowerCase();
-	return (
-		/rate.?limit|too many requests|overloaded|service.?unavailable|internal_error|stream error.*received from peer|1302|timed?\s*out while waiting for the first event|timeout waiting for first/i.test(
-			msg,
-		) || isTransientStreamParseError(error)
-	);
+	return /1302/.test(msg) || isTransientStreamParseError(error);
 }
 
 function createEmptyUsage(premiumRequests?: number): Usage {

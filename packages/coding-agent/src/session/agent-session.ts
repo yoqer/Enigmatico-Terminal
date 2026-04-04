@@ -46,6 +46,7 @@ import {
 	calculateRateLimitBackoffMs,
 	getSupportedEfforts,
 	isContextOverflow,
+	isRetryableError as isTransportRetryableError,
 	isUsageLimitError,
 	modelsAreEqual,
 	parseRateLimitReason,
@@ -3018,6 +3019,46 @@ export class AgentSession {
 	}
 
 	/**
+	 * Whether the session can be resumed (last assistant message was aborted or errored,
+	 * and no streaming or retry is in progress).
+	 */
+	canResume(): boolean {
+		if (this.isStreaming || this.isRetrying) return false;
+		const last = this.#findLastAssistantMessage();
+		if (!last) return false;
+		return last.stopReason === "aborted" || last.stopReason === "error";
+	}
+
+	/**
+	 * Resume from an aborted or errored state by stripping the failed assistant
+	 * message (and its placeholder tool results) and re-entering the agent loop.
+	 */
+	resume(): void {
+		if (!this.canResume()) return;
+
+		const messages = this.agent.state.messages;
+		let removeFrom = messages.length;
+		for (let i = messages.length - 1; i >= 0; i--) {
+			const msg = messages[i];
+			if (msg.role === "assistant" && (msg.stopReason === "aborted" || msg.stopReason === "error")) {
+				removeFrom = i;
+				break;
+			}
+			if (msg.role === "toolResult") {
+				continue;
+			}
+			break;
+		}
+		this.agent.replaceMessages(messages.slice(0, removeFrom));
+
+		if (this.#retryAttempt > 0) {
+			this.#retryAttempt = 0;
+		}
+
+		void this.agent.continue().catch(() => {});
+	}
+
+	/**
 	 * Start a new session, optionally with initial messages and parent tracking.
 	 * Clears all messages and starts a new session.
 	 * Listeners are preserved and will continue receiving events.
@@ -4831,11 +4872,7 @@ export class AgentSession {
 	}
 
 	#isTransientErrorMessage(errorMessage: string): boolean {
-		// Match: overloaded_error, provider returned error, rate limit, 429, 500, 502, 503, 504,
-		// service unavailable, network/connection errors, fetch failed, terminated, retry delay exceeded
-		return /overloaded|provider.?returned.?error|rate.?limit|too many requests|429|500|502|503|504|service.?unavailable|server.?error|internal.?error|network.?error|connection.?error|connection.?refused|other side closed|fetch failed|upstream.?connect|reset before headers|socket hang up|timed? out|timeout|terminated|retry delay|stream stall/i.test(
-			errorMessage,
-		);
+		return isTransportRetryableError(new Error(errorMessage));
 	}
 
 	#getRetryFallbackChains(): RetryFallbackChains {

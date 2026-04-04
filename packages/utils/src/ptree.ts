@@ -6,6 +6,7 @@
  * - Cross-platform tree kill for process groups (Windows taskkill, Unix -pid).
  * - Convenience helpers: captureText / execText, AbortSignal, timeouts.
  */
+import type { Blob as NodeBlob } from "node:buffer";
 import type { Spawn, Subprocess } from "bun";
 import { terminate } from "./procmgr";
 
@@ -227,7 +228,7 @@ export class ChildProcess<In extends InMask = InMask> {
 		return text;
 	}
 
-	async blob(): Promise<Blob> {
+	async blob(): Promise<NodeBlob> {
 		const p = new Response(this.stdout).blob();
 		if (this.#nothrow) return p;
 		const [blob] = await Promise.all([p, this.exitedCleanly]);

@@ -17,6 +17,7 @@ type AccountRow = {
 	credentialIndex: number;
 	info: AccountInfo;
 	label: string;
+	active: boolean;
 	expired: boolean;
 	blocked: boolean;
 	blockedUntil?: number;
@@ -98,6 +99,7 @@ function truncateOrPad(text: string, width: number): string {
 
 export class AccountsSelectorComponent extends Container {
 	#authStorage: AuthStorage;
+	#sessionId: string;
 	#onAddAccount: (providerId: string) => void;
 	#onViewDetail: (provider: string, credentialIndex: number) => void;
 	#onRemoveAccount: (provider: string, credentialIndex: number) => void;
@@ -113,6 +115,7 @@ export class AccountsSelectorComponent extends Container {
 
 	constructor(
 		authStorage: AuthStorage,
+		sessionId: string,
 		onAddAccount: (providerId: string) => void,
 		onViewDetail: (provider: string, credentialIndex: number) => void,
 		onRemoveAccount: (provider: string, credentialIndex: number) => void,
@@ -123,6 +126,7 @@ export class AccountsSelectorComponent extends Container {
 		super();
 
 		this.#authStorage = authStorage;
+		this.#sessionId = sessionId;
 		this.#onAddAccount = onAddAccount;
 		this.#onViewDetail = onViewDetail;
 		this.#onRemoveAccount = onRemoveAccount;
@@ -186,6 +190,7 @@ export class AccountsSelectorComponent extends Container {
 
 			hasAnyAccount = true;
 			const providerName = PROVIDER_NAMES.get(provider) ?? provider;
+			const activeStatus = this.#authStorage.getAccountStatus(provider, this.#sessionId);
 
 			rows.push({
 				kind: "provider",
@@ -201,6 +206,7 @@ export class AccountsSelectorComponent extends Container {
 				const report = this.#matchReport(info);
 				const label = resolveLabel(info, i, report);
 				const usage = this.#resolveUsage(info, expired, blocked, report);
+				const active = activeStatus?.activeIndex === i;
 
 				rows.push({
 					kind: "account",
@@ -208,6 +214,7 @@ export class AccountsSelectorComponent extends Container {
 					credentialIndex: i,
 					info,
 					label,
+					active,
 					expired,
 					blocked,
 					blockedUntil: info.blockedUntil,
@@ -366,7 +373,7 @@ export class AccountsSelectorComponent extends Container {
 		const cursor = selected ? theme.fg("accent", theme.nav.cursor) : " ";
 		const prefix = `  ${cursor} `;
 
-		const paddedLabel = truncateOrPad(row.label, LABEL_WIDTH);
+		const paddedLabel = truncateOrPad(`${row.label}${row.active ? " [active]" : ""}`, LABEL_WIDTH);
 
 		const barColor = row.usageStatus;
 		const fraction = row.usageFraction;
@@ -388,7 +395,6 @@ export class AccountsSelectorComponent extends Container {
 		const statusText = theme.fg(statusColor, row.statusText);
 		const resetPart = row.resetText ? ` ${theme.fg("dim", `· ${row.resetText}`)}` : "";
 
-		// Color the label based on status
 		const labelColor =
 			barColor === "exhausted"
 				? ("error" as const)

@@ -399,8 +399,8 @@ const BUILTIN_SLASH_COMMAND_REGISTRY: ReadonlyArray<BuiltinSlashCommandSpec> = [
 				return;
 			}
 
-			void runtime.ctx.showOAuthSelector("login");
 			runtime.ctx.editor.setText("");
+			runtime.ctx.showAccountsSelector?.();
 		},
 	},
 	{
@@ -934,7 +934,7 @@ const BUILTIN_SLASH_COMMAND_REGISTRY: ReadonlyArray<BuiltinSlashCommandSpec> = [
 	},
 	{
 		name: "switch",
-		aliases: ["account"],
+		aliases: ["account", "accounts"],
 		description: "Switch active account for current provider",
 		handle: async (_command, runtime) => {
 			runtime.ctx.editor.setText("");

@@ -182,6 +182,16 @@ export class InputController {
 				return;
 			}
 
+			// Empty submit while not streaming: resume if last assistant message was aborted/errored
+			if (!text && !this.ctx.session.isStreaming && !this.ctx.isBackgrounded) {
+				const canResume = this.ctx.session.canResume();
+				if (canResume) {
+					this.ctx.editor.setText("");
+					this.ctx.session.resume();
+					return;
+				}
+			}
+
 			if (!text) return;
 
 			// Continue shortcuts: "." or "c" sends empty message (agent continues, no visible message)

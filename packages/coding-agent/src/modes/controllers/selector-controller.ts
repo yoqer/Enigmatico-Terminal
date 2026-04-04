@@ -971,6 +971,7 @@ export class SelectorController {
 		this.showSelector(done => {
 			const selector = new AccountsSelectorComponent(
 				authStorage,
+				this.ctx.session.sessionId,
 				(_providerId: string) => {
 					done();
 					this.showOAuthSelector("login");

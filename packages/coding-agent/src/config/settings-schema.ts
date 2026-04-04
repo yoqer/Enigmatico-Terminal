@@ -63,6 +63,7 @@ export const TAB_METADATA: Record<SettingTab, { label: string; icon: `tab.${stri
 export type StatusLineSegmentId =
 	| "pi"
 	| "model"
+	| "account"
 	| "plan_mode"
 	| "path"
 	| "git"
