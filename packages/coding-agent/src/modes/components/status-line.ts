@@ -250,15 +250,28 @@ export class StatusLineComponent implements Component {
 				}
 
 				// Fallback: PR may live on upstream repo with this branch as head (fork workflow).
-				// --search 'head:<branch>' finds cross-fork PRs; gh resolves repo from origin remote.
+				// Resolve the canonical repo via gh (prefers 'upstream' remote, falls back to 'origin'),
+				// then filter by exact headRefName to avoid gh's prefix-style head: search matching.
 				const branch = this.#getCurrentBranch();
 				if (branch) {
-					const listResult = await $`gh pr list --search ${`head:${branch}`} --json number,url --limit 1`.quiet().nothrow();
-					if (listResult.exitCode === 0) {
-						const prs = JSON.parse(listResult.stdout.toString()) as Array<{ number: number; url: string }>;
-						if (prs.length > 0 && typeof prs[0].number === "number") {
-							setCachedPr({ number: prs[0].number, url: prs[0].url });
-							return;
+					const repoResult = await $`gh repo view --json nameWithOwner`.quiet().nothrow();
+					if (repoResult.exitCode === 0) {
+						const { nameWithOwner } = JSON.parse(repoResult.stdout.toString()) as { nameWithOwner: string };
+						const listResult =
+							await $`gh pr list --repo ${nameWithOwner} --search ${`head:${branch}`} --json number,url,headRefName --limit 5`
+								.quiet()
+								.nothrow();
+						if (listResult.exitCode === 0) {
+							const prs = JSON.parse(listResult.stdout.toString()) as Array<{
+								number: number;
+								url: string;
+								headRefName: string;
+							}>;
+							const match = prs.find(pr => pr.headRefName === branch);
+							if (match) {
+								setCachedPr({ number: match.number, url: match.url });
+								return;
+							}
 						}
 					}
 				}
