@@ -239,10 +239,49 @@ export class StatusLineComponent implements Component {
 				}
 			};
 			try {
-				// First attempt: current repo has a PR for this branch directly
-				const result = await $`gh pr view --json number,url`.quiet().nothrow();
-				if (result.exitCode === 0) {
-					const pr = JSON.parse(result.stdout.toString()) as { number: number; url: string };
+				// Ask gh itself which host this repo belongs to, bypassing any GH_HOST override.
+				// GH_HOST must be fully removed (not set to empty) so gh falls back to matching
+				// remotes against its configured hosts. Bun Shell .env() can only override, not
+				// delete, so we spawn directly with a filtered copy of the environment.
+				// We also grab nameWithOwner here so the fork-fallback path needs no second call.
+				const ghEnv = { ...process.env };
+				delete ghEnv.GH_HOST;
+				const repoViewProc = Bun.spawn(["gh", "repo", "view", "--json", "nameWithOwner,url"], {
+					env: ghEnv,
+					stdout: "pipe",
+					stderr: "pipe",
+				});
+				await repoViewProc.exited;
+				if (repoViewProc.exitCode !== 0) {
+					setCachedPr(null);
+					return;
+				}
+				const { nameWithOwner, url: repoUrl } = JSON.parse(await new Response(repoViewProc.stdout).text()) as {
+					nameWithOwner: string;
+					url: string;
+				};
+				const hostname = (() => {
+					try {
+						return new URL(repoUrl).hostname;
+					} catch {
+						return "github.com";
+					}
+				})();
+
+				// First attempt: current repo has a PR for this branch directly.
+				// gh pr view has no --hostname flag; GH_HOST deletion is the only way to
+				// target the right host, so we spawn it the same way.
+				const prViewProc = Bun.spawn(["gh", "pr", "view", "--json", "number,url"], {
+					env: ghEnv,
+					stdout: "pipe",
+					stderr: "pipe",
+				});
+				await prViewProc.exited;
+				if (prViewProc.exitCode === 0) {
+					const pr = JSON.parse(await new Response(prViewProc.stdout).text()) as {
+						number: number;
+						url: string;
+					};
 					if (typeof pr.number === "number") {
 						setCachedPr({ number: pr.number, url: pr.url });
 						return;
@@ -250,28 +289,22 @@ export class StatusLineComponent implements Component {
 				}
 
 				// Fallback: PR may live on upstream repo with this branch as head (fork workflow).
-				// Resolve the canonical repo via gh (prefers 'upstream' remote, falls back to 'origin'),
-				// then filter by exact headRefName to avoid gh's prefix-style head: search matching.
-				const branch = this.#getCurrentBranch();
+				// gh pr list --repo accepts HOST/OWNER/REPO to target a specific instance.
 				if (branch) {
-					const repoResult = await $`gh repo view --json nameWithOwner`.quiet().nothrow();
-					if (repoResult.exitCode === 0) {
-						const { nameWithOwner } = JSON.parse(repoResult.stdout.toString()) as { nameWithOwner: string };
-						const listResult =
-							await $`gh pr list --repo ${nameWithOwner} --search ${`head:${branch}`} --json number,url,headRefName --limit 5`
-								.quiet()
-								.nothrow();
-						if (listResult.exitCode === 0) {
-							const prs = JSON.parse(listResult.stdout.toString()) as Array<{
-								number: number;
-								url: string;
-								headRefName: string;
-							}>;
-							const match = prs.find(pr => pr.headRefName === branch);
-							if (match) {
-								setCachedPr({ number: match.number, url: match.url });
-								return;
-							}
+					const listResult =
+						await $`gh pr list --repo ${`${hostname}/${nameWithOwner}`} --search ${`head:${branch}`} --json number,url,headRefName --limit 5`
+							.quiet()
+							.nothrow();
+					if (listResult.exitCode === 0) {
+						const prs = JSON.parse(listResult.stdout.toString()) as Array<{
+							number: number;
+							url: string;
+							headRefName: string;
+						}>;
+						const match = prs.find(pr => pr.headRefName === branch);
+						if (match) {
+							setCachedPr({ number: match.number, url: match.url });
+							return;
 						}
 					}
 				}

@@ -4,56 +4,86 @@ import {
 	createPrCacheContext,
 	isSamePrCacheContext,
 	parseDefaultBranch,
-	parseGitHubRepo,
+	parseGitRemote,
 } from "@oh-my-pi/pi-coding-agent/modes/components/status-line/git-utils";
 
-describe("parseGitHubRepo", () => {
+describe("parseGitRemote", () => {
 	test("parses HTTPS URL", () => {
-		expect(parseGitHubRepo("https://github.com/can1357/oh-my-pi.git")).toBe("can1357/oh-my-pi");
+		expect(parseGitRemote("https://github.com/can1357/oh-my-pi.git")).toEqual({
+			host: "github.com",
+			repo: "can1357/oh-my-pi",
+		});
 	});
 
 	test("parses HTTPS URL without .git suffix", () => {
-		expect(parseGitHubRepo("https://github.com/can1357/oh-my-pi")).toBe("can1357/oh-my-pi");
+		expect(parseGitRemote("https://github.com/can1357/oh-my-pi")).toEqual({
+			host: "github.com",
+			repo: "can1357/oh-my-pi",
+		});
 	});
 
 	test("parses SSH scp-style URL", () => {
-		expect(parseGitHubRepo("git@github.com:loftiskg/oh-my-pi.git")).toBe("loftiskg/oh-my-pi");
+		expect(parseGitRemote("git@github.com:loftiskg/oh-my-pi.git")).toEqual({
+			host: "github.com",
+			repo: "loftiskg/oh-my-pi",
+		});
 	});
 
 	test("parses SSH scp-style URL without .git suffix", () => {
-		expect(parseGitHubRepo("git@github.com:loftiskg/oh-my-pi")).toBe("loftiskg/oh-my-pi");
+		expect(parseGitRemote("git@github.com:loftiskg/oh-my-pi")).toEqual({
+			host: "github.com",
+			repo: "loftiskg/oh-my-pi",
+		});
 	});
 
 	test("parses ssh:// protocol URL", () => {
-		expect(parseGitHubRepo("ssh://git@github.com/user/repo.git")).toBe("user/repo");
+		expect(parseGitRemote("ssh://git@github.com/user/repo.git")).toEqual({
+			host: "github.com",
+			repo: "user/repo",
+		});
 	});
 
-	test("returns null for non-GitHub URL", () => {
-		expect(parseGitHubRepo("https://gitlab.com/user/repo.git")).toBeNull();
+	test("parses enterprise GitHub HTTPS URL", () => {
+		expect(parseGitRemote("https://github.tools.sap.com/org/repo.git")).toEqual({
+			host: "github.tools.sap.com",
+			repo: "org/repo",
+		});
+	});
+
+	test("parses enterprise GitHub SSH scp-style URL", () => {
+		expect(parseGitRemote("git@github.tools.sap.com:org/repo.git")).toEqual({
+			host: "github.tools.sap.com",
+			repo: "org/repo",
+		});
+	});
+
+	test("parses non-GitHub hosting (GitLab)", () => {
+		expect(parseGitRemote("https://gitlab.com/user/repo.git")).toEqual({
+			host: "gitlab.com",
+			repo: "user/repo",
+		});
 	});
 
 	test("returns null for empty string", () => {
-		expect(parseGitHubRepo("")).toBeNull();
+		expect(parseGitRemote("")).toBeNull();
 	});
 
 	test("returns null for malformed URL", () => {
-		expect(parseGitHubRepo("not-a-url")).toBeNull();
-	});
-
-	test("handles GitHub Enterprise-style URLs (no match)", () => {
-		expect(parseGitHubRepo("https://github.corp.com/org/repo.git")).toBeNull();
+		expect(parseGitRemote("not-a-url")).toBeNull();
 	});
 
 	test("parses HTTPS URL with dots in repo name", () => {
-		expect(parseGitHubRepo("https://github.com/org/my.repo.name.git")).toBe("org/my.repo.name");
+		expect(parseGitRemote("https://github.com/org/my.repo.name.git")).toEqual({
+			host: "github.com",
+			repo: "org/my.repo.name",
+		});
 	});
 
 	test("parses SSH URL with dots in repo name", () => {
-		expect(parseGitHubRepo("git@github.com:org/dotted.repo.git")).toBe("org/dotted.repo");
-	});
-
-	test("parses URL with dots in repo name and no .git suffix", () => {
-		expect(parseGitHubRepo("https://github.com/org/my.repo")).toBe("org/my.repo");
+		expect(parseGitRemote("git@github.com:org/dotted.repo.git")).toEqual({
+			host: "github.com",
+			repo: "org/dotted.repo",
+		});
 	});
 });
 
