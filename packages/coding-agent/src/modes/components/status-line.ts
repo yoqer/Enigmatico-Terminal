@@ -16,6 +16,7 @@ import {
 	createPrCacheContext,
 	isSamePrCacheContext,
 	type PrCacheContext,
+	parseGitRemote,
 } from "./status-line/git-utils";
 import { getPreset } from "./status-line/presets";
 import { renderSegment, type SegmentContext } from "./status-line/segments";
@@ -217,8 +218,14 @@ export class StatusLineComponent implements Component {
 
 		const stalePr = this.#cachedPr;
 
-		// Don't look up if no branch, detached HEAD, default branch, or already in flight
-		if (!branch || branch === "detached" || this.#isDefaultBranch(branch) || this.#prLookupInFlight) {
+		// Don't look up if no branch or detached HEAD — no PR context to show.
+		// Default branch: never show a PR segment; return null immediately, not stale.
+		// (stale would be from the previous feature branch and is always wrong here.)
+		if (!branch || branch === "detached" || this.#isDefaultBranch(branch)) {
+			return null;
+		}
+		// Already in flight: keep stale visible to avoid flicker
+		if (this.#prLookupInFlight) {
 			return stalePr ?? null;
 		}
 
@@ -239,38 +246,21 @@ export class StatusLineComponent implements Component {
 				}
 			};
 			try {
-				// Ask gh itself which host this repo belongs to, bypassing any GH_HOST override.
-				// GH_HOST must be fully removed (not set to empty) so gh falls back to matching
-				// remotes against its configured hosts. Bun Shell .env() can only override, not
-				// delete, so we spawn directly with a filtered copy of the environment.
-				// We also grab nameWithOwner here so the fork-fallback path needs no second call.
+				// Derive the upstream repo from the git origin remote URL directly.
+				// Using `gh repo view` here would resolve to the current checkout's remote,
+				// which in a fork workflow is the fork — not the upstream where the PR lives.
+				const originUrl = await git.remote.url(getProjectDir(), "origin");
+				const upstream = originUrl ? parseGitRemote(originUrl) : null;
+
+				// GH_HOST must be fully removed (not set to empty) so gh falls back to
+				// matching remotes against its configured hosts. Bun Shell .env() can only
+				// override, not delete, so we spawn directly with a filtered environment.
 				const ghEnv = { ...process.env };
 				delete ghEnv.GH_HOST;
-				const repoViewProc = Bun.spawn(["gh", "repo", "view", "--json", "nameWithOwner,url"], {
-					env: ghEnv,
-					stdout: "pipe",
-					stderr: "pipe",
-				});
-				await repoViewProc.exited;
-				if (repoViewProc.exitCode !== 0) {
-					setCachedPr(null);
-					return;
-				}
-				const { nameWithOwner, url: repoUrl } = JSON.parse(await new Response(repoViewProc.stdout).text()) as {
-					nameWithOwner: string;
-					url: string;
-				};
-				const hostname = (() => {
-					try {
-						return new URL(repoUrl).hostname;
-					} catch {
-						return "github.com";
-					}
-				})();
 
-				// First attempt: current repo has a PR for this branch directly.
+				// First attempt: gh pr view finds a PR for this branch on the current repo.
 				// gh pr view has no --hostname flag; GH_HOST deletion is the only way to
-				// target the right host, so we spawn it the same way.
+				// target the right host when GH_HOST is set to an enterprise instance.
 				const prViewProc = Bun.spawn(["gh", "pr", "view", "--json", "number,url"], {
 					env: ghEnv,
 					stdout: "pipe",
@@ -289,10 +279,12 @@ export class StatusLineComponent implements Component {
 				}
 
 				// Fallback: PR may live on upstream repo with this branch as head (fork workflow).
-				// gh pr list --repo accepts HOST/OWNER/REPO to target a specific instance.
-				if (branch) {
+				// Use the origin remote URL to identify the upstream host/repo — not gh repo view,
+				// which would resolve to the fork checkout's own remote.
+				if (branch && upstream) {
 					const listResult =
-						await $`gh pr list --repo ${`${hostname}/${nameWithOwner}`} --search ${`head:${branch}`} --json number,url,headRefName --limit 5`
+						await $`gh pr list --repo ${`${upstream.host}/${upstream.repo}`} --search ${`head:${branch}`} --json number,url,headRefName --limit 5`
+							.env(ghEnv)
 							.quiet()
 							.nothrow();
 					if (listResult.exitCode === 0) {
