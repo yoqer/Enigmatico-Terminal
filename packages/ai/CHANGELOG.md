@@ -239,6 +239,10 @@
 
 - Fixed OAuth credential updates to replace matching credentials in-place rather than creating disabled rows, preventing unbounded accumulation of soft-deleted credentials
 
+### Added
+
+- Added OpenRouter to CLI provider login list for interactive API key setup
+
 ## [13.15.0] - 2026-03-23
 
 ### Added
