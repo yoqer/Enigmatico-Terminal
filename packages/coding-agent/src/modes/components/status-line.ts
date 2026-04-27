@@ -2,7 +2,6 @@ import * as fs from "node:fs";
 import type { AssistantMessage } from "@oh-my-pi/pi-ai";
 import { type Component, truncateToWidth, visibleWidth } from "@oh-my-pi/pi-tui";
 import { formatCount, getProjectDir } from "@oh-my-pi/pi-utils";
-import { $ } from "bun";
 import { settings } from "../../config/settings";
 import type { StatusLinePreset, StatusLineSegmentId, StatusLineSeparatorStyle } from "../../config/settings-schema";
 import { theme } from "../../modes/theme/theme";
@@ -16,7 +15,6 @@ import {
 	createPrCacheContext,
 	isSamePrCacheContext,
 	type PrCacheContext,
-	parseGitRemote,
 } from "./status-line/git-utils";
 import { getPreset } from "./status-line/presets";
 import { renderSegment, type SegmentContext } from "./status-line/segments";
@@ -246,21 +244,13 @@ export class StatusLineComponent implements Component {
 				}
 			};
 			try {
-				// Derive the upstream repo from the git origin remote URL directly.
-				// Using `gh repo view` here would resolve to the current checkout's remote,
-				// which in a fork workflow is the fork — not the upstream where the PR lives.
-				const originUrl = await git.remote.url(getProjectDir(), "origin");
-				const upstream = originUrl ? parseGitRemote(originUrl) : null;
-
 				// GH_HOST must be fully removed (not set to empty) so gh falls back to
-				// matching remotes against its configured hosts. Bun Shell .env() can only
-				// override, not delete, so we spawn directly with a filtered environment.
+				// matching remotes against its configured hosts. This is the only way to
+				// target the right host when GH_HOST is set to an enterprise instance.
+				// Bun Shell .env() can only override, not delete, so we spawn directly.
+				// gh pr view correctly resolves cross-fork PRs without any extra logic.
 				const ghEnv = { ...process.env };
 				delete ghEnv.GH_HOST;
-
-				// First attempt: gh pr view finds a PR for this branch on the current repo.
-				// gh pr view has no --hostname flag; GH_HOST deletion is the only way to
-				// target the right host when GH_HOST is set to an enterprise instance.
 				const prViewProc = Bun.spawn(["gh", "pr", "view", "--json", "number,url"], {
 					env: ghEnv,
 					stdout: "pipe",
@@ -277,30 +267,6 @@ export class StatusLineComponent implements Component {
 						return;
 					}
 				}
-
-				// Fallback: PR may live on upstream repo with this branch as head (fork workflow).
-				// Use the origin remote URL to identify the upstream host/repo — not gh repo view,
-				// which would resolve to the fork checkout's own remote.
-				if (branch && upstream) {
-					const listResult =
-						await $`gh pr list --repo ${`${upstream.host}/${upstream.repo}`} --search ${`head:${branch}`} --json number,url,headRefName --limit 5`
-							.env(ghEnv)
-							.quiet()
-							.nothrow();
-					if (listResult.exitCode === 0) {
-						const prs = JSON.parse(listResult.stdout.toString()) as Array<{
-							number: number;
-							url: string;
-							headRefName: string;
-						}>;
-						const match = prs.find(pr => pr.headRefName === branch);
-						if (match) {
-							setCachedPr({ number: match.number, url: match.url });
-							return;
-						}
-					}
-				}
-
 				setCachedPr(null);
 			} catch {
 				setCachedPr(null);
