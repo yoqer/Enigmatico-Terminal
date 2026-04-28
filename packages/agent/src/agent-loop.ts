@@ -285,6 +285,11 @@ async function runLoop(
 			stream.push({ type: "turn_end", message, toolResults });
 
 			pendingMessages = steeringMessagesFromExecution ?? ((await config.getSteeringMessages?.()) || []);
+			if (hasMoreToolCalls && toolResults.length > 0 && toolResults.every(result => result.terminate === true)) {
+				if (pendingMessages.length === 0) {
+					hasMoreToolCalls = false;
+				}
+			}
 		}
 
 		// Agent would stop here. Check for follow-up messages.
@@ -528,6 +533,7 @@ async function executeToolCalls(
 			content: result.content,
 			details: result.details,
 			isError,
+			terminate: result.terminate,
 			timestamp: Date.now(),
 		};
 		record.result = result;
