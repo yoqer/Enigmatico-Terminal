@@ -1208,15 +1208,15 @@ export function convertMessages(
 			}
 
 			const toolCalls = msg.content.filter(b => b.type === "toolCall") as ToolCall[];
-			const hasReasoningField =
+			let hasReasoningField =
 				(assistantMsg as any).reasoning_content !== undefined ||
 				(assistantMsg as any).reasoning !== undefined ||
 				(assistantMsg as any).reasoning_text !== undefined;
 			// Inject a `reasoning_content` placeholder on assistant tool-call turns when the backend
 			// rejects history without it. The compat flag captures the rule:
-			//   - Kimi (native or via OpenCode-Go): chat completion endpoint demands the field.
-			//   - Reasoning models reached through OpenRouter (e.g. DeepSeek V4 Pro): the underlying
-			//     provider's thinking-mode validator demands it on every prior assistant turn. omp
+			//   - Kimi (native or via OpenCode Zen/Go): chat completion endpoint demands the field.
+			//   - DeepSeek reasoning models reached through OpenRouter or OpenCode Zen/Go: the upstream
+			//     thinking-mode validator demands it on every prior assistant turn. omp
 			//     cannot synthesize real reasoning when the conversation was warmed up by another
 			//     provider whose reasoning is redacted/encrypted (Anthropic) or simply absent, so we
 			//     emit a placeholder. Real captured reasoning, when present, is preserved earlier via
@@ -1229,6 +1229,7 @@ export function convertMessages(
 			if (toolCalls.length > 0 && stubsReasoningContent && !hasReasoningField) {
 				const reasoningField = compat.reasoningContentField ?? "reasoning_content";
 				(assistantMsg as any)[reasoningField] = ".";
+				hasReasoningField = true;
 			}
 			if (toolCalls.length > 0) {
 				assistantMsg.tool_calls = toolCalls.map((tc, toolCallIndex) => {
