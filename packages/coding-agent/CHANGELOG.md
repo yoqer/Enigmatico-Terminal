@@ -197,6 +197,9 @@
 - Fixed collapsed search result rendering so summary and truncation rows stay within the collapsed output budget
 - Updated search path handling to support path lists and internal file paths while preserving previous search behavior
 
+### Added
+
+- `/rename` without argument auto-generates a session title using the smol model based on recent conversation context
 ## [14.5.3] - 2026-04-27
 
 ### Added
