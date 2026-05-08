@@ -549,7 +549,6 @@ async function injectStealthScripts(page: Page): Promise<void> {
 				const Intl_DateTimeFormat = nativeWindow.Intl.DateTimeFormat;
 				const Date_constructor = nativeWindow.Date;
 
-				
 				${joint}
 
 				document.head.removeChild(iframe);})();`);
