@@ -15,6 +15,7 @@ import { getEditorCommand, openInEditor } from "../../utils/external-editor";
 import { ensureSupportedImageInput } from "../../utils/image-loading";
 import { resizeImage } from "../../utils/image-resize";
 import { generateSessionTitle, setSessionTerminalTitle } from "../../utils/title-generator";
+import { BranchSummaryMessageComponent } from "../components/branch-summary-message";
 
 interface Expandable {
 	setExpanded(expanded: boolean): void;
@@ -139,6 +140,9 @@ export class InputController {
 		this.ctx.editor.onDequeue = () => this.handleDequeue();
 
 		this.ctx.editor.clearCustomKeyHandlers();
+		for (const key of this.ctx.keybindings.getKeys("app.checkout.expand")) {
+			this.ctx.editor.setCustomKeyHandler(key, () => this.toggleCheckoutTranscriptExpansion());
+		}
 		// Wire up extension shortcuts
 		this.registerExtensionShortcuts();
 
@@ -691,11 +695,25 @@ export class InputController {
 	setToolsExpanded(expanded: boolean): void {
 		this.ctx.toolOutputExpanded = expanded;
 		for (const child of this.ctx.chatContainer.children) {
+			if (child instanceof BranchSummaryMessageComponent) {
+				continue;
+			}
 			if (isExpandable(child)) {
 				child.setExpanded(expanded);
 			}
 		}
 		this.ctx.ui.requestRender();
+	}
+
+	toggleCheckoutTranscriptExpansion(): void {
+		this.ctx.checkoutTranscriptExpanded = !this.ctx.checkoutTranscriptExpanded;
+		for (const child of this.ctx.chatContainer.children) {
+			if (child instanceof BranchSummaryMessageComponent) {
+				child.setExpanded(this.ctx.checkoutTranscriptExpanded);
+			}
+		}
+		this.ctx.chatContainer.invalidate();
+		this.ctx.ui.requestRender(true);
 	}
 
 	toggleThinkingBlockVisibility(): void {

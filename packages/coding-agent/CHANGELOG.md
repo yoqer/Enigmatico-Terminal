@@ -2,6 +2,30 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added `/cache [5m|1h|status]` to switch Anthropic prompt-cache TTL per session; sessions still default to 5 minutes.
+- Built-in `context-management` extension with `context_tag`, `context_log`, and `context_checkout` tools plus system-prompt guidance. Off by default; enable via `/settings → Context → Agentic Context Management`. When on, the agent can bookmark, inspect, and squash its own conversation history (Git-like time travel for context). Ported from [pi-context](https://github.com/ttttmr/pi-context).
+- Added ACM Phase 2 health scoring: `context_status`, threshold-gated hidden nudges, strict `context_checkout` carryover schema validation, checkout modes, and todo-aware context dashboards.
+
+### Changed
+
+- Changed ACM checkout to inject compact `<ctx>` message boundary refs into model context and require those `mNNNN` refs for range checkout boundaries, rejecting raw entry IDs and reducing `context_log` calls used only to find IDs.
+- Changed ACM tag/status/search diagnostics to surface context refs, pending checkout handoff validation, and current-branch vs off-branch search results for clearer recovery paths.
+- Changed ACM range checkout anchoring so a tagged checkpoint may appear anywhere before `startId` on the current branch; `startId` no longer has to immediately follow the tag.
+- Changed MCP discovery mode to use Claude Code-style tool search for deferred MCP tools: deferred MCP schemas stay in the Anthropic request with `defer_loading`, the system prompt omits their full tool entries, and `search_tool_bm25` returns `tool_reference` blocks instead of mutating the active tool set.
+- Changed MCP tool-search deferral to respect Claude Code-style capability gates, falling back to normal discovery when experimental betas, Haiku models, or unsupported Anthropic-compatible proxy settings disable `tool_reference`.
+- Changed MCP tool-search auto mode to use Claude Code-style deferred tool size thresholds and persist discovered MCP tool references across compaction.
+- Changed ACM health nudges to use a five-turn cooldown without an extra urgent-mode cooldown reduction, reducing repeated hidden reminders in long sessions.
+
+### Fixed
+
+- Fixed Anthropic cache-policy query-source propagation so top-level sessions send `repl_main_thread` and subagents send `agent:<id>`.
+- Fixed ACM checkout completion status and transcript redraw behavior so the checkout summary block appears immediately without a manual TUI refresh, and expanded original-history content stays inside the checkout block background.
+- Fixed ACM range checkout anchor failures to report that the previous entry is untagged without selecting a replacement boundary, and to return clearer staging/recovery details on success.
+- Fixed ACM checkout follow-up wording to make the post-checkout source-of-truth transition explicit without encouraging unnecessary history reads.
+- Fixed `context_log` empty-history output to return an explicit no-entry message instead of an ambiguous placeholder.
+
 ## [14.8.0] - 2026-05-09
 ### Added
 
