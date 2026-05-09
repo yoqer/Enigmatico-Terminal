@@ -14,6 +14,10 @@
 - Fixed top-level static import rewriting in JS evaluation to use parser-based detection so only real import declarations are rewritten and `import` text inside strings, comments, or template literals is preserved
 - Fixed `import ... with` attribute handling in rewritten ESM imports so static imports with module attributes now become dynamic imports with matching `with` options
 
+### Added
+
+- Added `max` option to the thinking-level selector (cycle/`/effort`/settings) and a `thinkingBudgets.max` setting (default 65536). The new level is selectable only when the active model advertises `Effort.Max` in its supported set — currently Claude Opus 4.7+ on the direct Anthropic Messages API. The status-line border reuses the existing `thinkingXhigh` color until a dedicated `thinkingMax` token is added.
+
 ## [14.8.0] - 2026-05-09
 ### Added
 
