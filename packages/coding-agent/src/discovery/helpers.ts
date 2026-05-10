@@ -655,6 +655,8 @@ export interface ClaudePluginRoot {
 	path: string;
 	/** Whether this is a user or project scope plugin */
 	scope: "user" | "project";
+	/** Which registry this root was sourced from */
+	registrySource: "claude" | "omp" | "project" | "injected";
 }
 
 /**
@@ -743,7 +745,16 @@ export async function resolveOrDefaultProjectRegistryPath(cwd: string): Promise<
 	return path.join(cwd, getConfigDirName(), "plugins", "installed_plugins.json");
 }
 
-const pluginRootsCache = new Map<string, { roots: ClaudePluginRoot[]; warnings: string[] }>();
+/**
+ * Registry sources served by the omp-plugins provider.
+ * Used to keep shadowing and deduplication logic within the OMP family.
+ */
+const OMP_FAMILY = new Set<ClaudePluginRoot["registrySource"]>(["omp", "project", "injected"]);
+
+const pluginRootsCache = new Map<
+	string,
+	{ roots: ClaudePluginRoot[]; claudeWarnings: string[]; ompWarnings: string[] }
+>();
 
 /**
  * List all installed Claude Code plugin roots from the plugin cache.
@@ -752,17 +763,18 @@ const pluginRootsCache = new Map<string, { roots: ClaudePluginRoot[]; warnings: 
  *
  * Results are cached per `home:resolvedProjectPath` key to avoid repeated parsing.
  */
-export async function listClaudePluginRoots(
+async function loadRawPluginRoots(
 	home: string,
 	cwd?: string,
-): Promise<{ roots: ClaudePluginRoot[]; warnings: string[] }> {
+): Promise<{ roots: ClaudePluginRoot[]; claudeWarnings: string[]; ompWarnings: string[] }> {
 	const resolvedProjectPath = cwd ? await resolveActiveProjectRegistryPath(cwd) : null;
 	const cacheKey = `${home}:${resolvedProjectPath ?? ""}`;
 	const cached = pluginRootsCache.get(cacheKey);
 	if (cached) return cached;
 
 	const roots: ClaudePluginRoot[] = [];
-	const warnings: string[] = [];
+	const claudeWarnings: string[] = [];
+	const ompWarnings: string[] = [];
 	const projectRoots: ClaudePluginRoot[] = [];
 
 	// ── Claude Code registry ──────────────────────────────────────────────────
@@ -772,7 +784,7 @@ export async function listClaudePluginRoots(
 	if (content) {
 		const registry = parseClaudePluginsRegistry(content);
 		if (!registry) {
-			warnings.push(`Failed to parse Claude Code plugin registry: ${registryPath}`);
+			claudeWarnings.push(`Failed to parse Claude Code plugin registry: ${registryPath}`);
 		} else {
 			for (const [pluginId, entries] of Object.entries(registry.plugins)) {
 				if (!Array.isArray(entries) || entries.length === 0) continue;
@@ -780,7 +792,7 @@ export async function listClaudePluginRoots(
 				// Parse plugin ID format: "plugin-name@marketplace"
 				const atIndex = pluginId.lastIndexOf("@");
 				if (atIndex === -1) {
-					warnings.push(`Invalid plugin ID format (missing @marketplace): ${pluginId}`);
+					claudeWarnings.push(`Invalid plugin ID format (missing @marketplace): ${pluginId}`);
 					continue;
 				}
 
@@ -791,7 +803,7 @@ export async function listClaudePluginRoots(
 				// This handles plugins with multiple installs (different scopes/versions).
 				for (const entry of entries) {
 					if (!entry.installPath || typeof entry.installPath !== "string") {
-						warnings.push(`Plugin ${pluginId} entry has no installPath`);
+						claudeWarnings.push(`Plugin ${pluginId} entry has no installPath`);
 						continue;
 					}
 					if (entry.enabled === false) continue;
@@ -803,6 +815,7 @@ export async function listClaudePluginRoots(
 						version: entry.version || "unknown",
 						path: entry.installPath,
 						scope: entry.scope || "user",
+						registrySource: "claude",
 					});
 				}
 			}
@@ -810,39 +823,35 @@ export async function listClaudePluginRoots(
 	}
 
 	// ── OMP installed plugins registry ───────────────────────────────────────
-	// OMP registry is authoritative: its entries replace Claude's entries for the same plugin ID.
-	// In production `home` is `os.homedir()`, so `getPluginsDir(home)` resolves to the
-	// same XDG-aware path the marketplace writer uses (reads and writes always agree).
-	// Tests pass a temp dir, which short-circuits the resolver for deterministic isolation.
+	// OMP entries coexist with Claude entries for the same plugin ID.
+	// Priority is resolved at the capability layer (omp-plugins priority 75 > claude-plugins 70).
+	// Path derived from `home` (not os.homedir()) so test isolation works when home is overridden.
 	const ompRegistryPath = path.join(getPluginsDir(home), "installed_plugins.json");
 	const ompContent = await readFile(ompRegistryPath);
 	if (ompContent) {
 		const ompRegistry = parseClaudePluginsRegistry(ompContent);
 		if (ompRegistry) {
+			const seen = new Set<string>(); // dedup within this registry file
 			for (const [pluginId, entries] of Object.entries(ompRegistry.plugins)) {
 				if (!Array.isArray(entries) || entries.length === 0) continue;
 
 				const atIndex = pluginId.lastIndexOf("@");
 				if (atIndex === -1) {
-					warnings.push(`Invalid plugin ID format (missing @marketplace): ${pluginId}`);
+					ompWarnings.push(`Invalid plugin ID format (missing @marketplace): ${pluginId}`);
 					continue;
 				}
 				const pluginName = pluginId.slice(0, atIndex);
 				const marketplace = pluginId.slice(atIndex + 1);
 
-				// OMP is authoritative: drop all Claude-sourced entries for this plugin ID
-				const filtered = roots.filter(r => r.id !== pluginId);
-				roots.length = 0;
-				roots.push(...filtered);
-
 				for (const entry of entries) {
 					if (!entry.installPath || typeof entry.installPath !== "string") {
-						warnings.push(`Plugin ${pluginId} entry has no installPath`);
+						ompWarnings.push(`Plugin ${pluginId} entry has no installPath`);
 						continue;
 					}
 					if (entry.enabled === false) continue;
-					// Deduplicate by installPath within same ID
-					if (roots.some(r => r.id === pluginId && r.path === entry.installPath)) continue;
+					const key = `${pluginId}:${entry.installPath}`;
+					if (seen.has(key)) continue;
+					seen.add(key);
 
 					roots.push({
 						id: pluginId,
@@ -851,11 +860,12 @@ export async function listClaudePluginRoots(
 						version: entry.version || "unknown",
 						path: entry.installPath,
 						scope: entry.scope || "user",
+						registrySource: "omp",
 					});
 				}
 			}
 		} else {
-			warnings.push(`Failed to parse OMP plugin registry: ${ompRegistryPath}`);
+			ompWarnings.push(`Failed to parse OMP plugin registry: ${ompRegistryPath}`);
 		}
 	}
 
@@ -871,14 +881,14 @@ export async function listClaudePluginRoots(
 					if (!Array.isArray(entries) || entries.length === 0) continue;
 					const atIndex = pluginId.lastIndexOf("@");
 					if (atIndex === -1) {
-						warnings.push(`Invalid plugin ID format (missing @marketplace): ${pluginId}`);
+						ompWarnings.push(`Invalid plugin ID format (missing @marketplace): ${pluginId}`);
 						continue;
 					}
 					const pluginName = pluginId.slice(0, atIndex);
 					const marketplace = pluginId.slice(atIndex + 1);
 					for (const entry of entries) {
 						if (!entry.installPath || typeof entry.installPath !== "string") {
-							warnings.push(`Plugin ${pluginId} entry has no installPath`);
+							ompWarnings.push(`Plugin ${pluginId} entry has no installPath`);
 							continue;
 						}
 						if (entry.enabled === false) continue;
@@ -889,32 +899,38 @@ export async function listClaudePluginRoots(
 							version: entry.version || "unknown",
 							path: entry.installPath,
 							scope: "project",
+							registrySource: "project",
 						});
 					}
 				}
 			} else {
-				warnings.push(`Failed to parse project plugin registry: ${resolvedProjectPath}`);
+				ompWarnings.push(`Failed to parse project plugin registry: ${resolvedProjectPath}`);
 			}
 		}
 	}
 
-	// Project entries shadow user entries for the same plugin ID.
+	// Sources served by the omp-plugins provider. Project/injected shadowing
+	// only applies within this family — other providers' entries are preserved
+	// so their filtered accessors can serve them independently.
+	// OMP_FAMILY defined at module level; shadowing applies within that family only.
+
+	// Project entries shadow user entries for the same plugin ID (within the OMP family only).
 	if (projectRoots.length > 0) {
 		const projectIds = new Set(projectRoots.map(r => r.id));
-		const deduped = roots.filter(r => !projectIds.has(r.id));
+		const deduped = roots.filter(r => !OMP_FAMILY.has(r.registrySource) || !projectIds.has(r.id));
 		roots.length = 0;
 		roots.push(...projectRoots, ...deduped);
 	}
 
-	// Merge --plugin-dir roots (highest precedence) on every fresh load
+	// Merge --plugin-dir roots (highest precedence, within the OMP family only).
 	if (injectedPluginDirRoots.length > 0) {
 		const injectedIds = new Set(injectedPluginDirRoots.map(r => r.id));
-		const filtered = roots.filter(r => !injectedIds.has(r.id));
+		const filtered = roots.filter(r => !OMP_FAMILY.has(r.registrySource) || !injectedIds.has(r.id));
 		roots.length = 0;
 		roots.push(...injectedPluginDirRoots, ...filtered);
 	}
 
-	const result = { roots, warnings };
+	const result = { roots, claudeWarnings, ompWarnings };
 	pluginRootsCache.set(cacheKey, result);
 	return result;
 }
@@ -931,6 +947,65 @@ export function clearClaudePluginRootsCache(): void {
 	}
 }
 
+/**
+ * For the combined root list returned by listClaudePluginRoots: OMP entries shadow
+ * Claude entries with the same plugin ID. This preserves the authoritative-override
+ * behavior for consumers that bypass the capability layer (discoverAgents, LSP config)
+ * while keeping both sources in the cache so the split providers can serve them
+ * independently via listClaudeOnlyPluginRoots / listOmpOnlyPluginRoots.
+ */
+function applyOmpOverClaude(roots: ClaudePluginRoot[]): ClaudePluginRoot[] {
+	const ompIds = new Set<string>();
+	for (const r of roots) {
+		if (OMP_FAMILY.has(r.registrySource)) ompIds.add(r.id);
+	}
+	if (ompIds.size === 0) return roots;
+	return roots.filter(r => r.registrySource !== "claude" || !ompIds.has(r.id));
+}
+
+/**
+ * Public API: combined plugin roots with OMP→Claude shadowing applied.
+ * Consumers that bypass the capability layer (discoverAgents, LSP config)
+ * rely on this deduplicated view. The raw split is served separately via
+ * listClaudeOnlyPluginRoots and listOmpOnlyPluginRoots.
+ */
+export async function listClaudePluginRoots(
+	home: string,
+	cwd?: string,
+): Promise<{ roots: ClaudePluginRoot[]; warnings: string[] }> {
+	const raw = await loadRawPluginRoots(home, cwd);
+	return { roots: applyOmpOverClaude(raw.roots), warnings: [...raw.claudeWarnings, ...raw.ompWarnings] };
+}
+
+/**
+ * Returns only the roots that originated from Claude Code's installed_plugins registry,
+ * excluding any Claude root whose plugin ID is shadowed by an OMP-family root (omp /
+ * project / injected). This prevents capability leakage when both providers are active:
+ * provider priority deduplicates individual capability keys, but a Claude root with
+ * non-overlapping skills/commands would still be loaded without this filter.
+ * Use this in the claude-plugins provider. The mirror, listOmpOnlyPluginRoots, is used in omp-plugins.
+ */
+export async function listClaudeOnlyPluginRoots(
+	home: string,
+	cwd?: string,
+): Promise<{ roots: ClaudePluginRoot[]; warnings: string[] }> {
+	const raw = await loadRawPluginRoots(home, cwd);
+	const shadowed = applyOmpOverClaude(raw.roots);
+	return { roots: shadowed.filter(r => r.registrySource === "claude"), warnings: raw.claudeWarnings };
+}
+
+/**
+ * Returns only the roots that originated from OMP's installed_plugins registry,
+ * the project-scoped OMP registry, or --plugin-dir injection.
+ * Use this in the omp-plugins provider so it's independently toggleable.
+ */
+export async function listOmpOnlyPluginRoots(
+	home: string,
+	cwd?: string,
+): Promise<{ roots: ClaudePluginRoot[]; warnings: string[] }> {
+	const raw = await loadRawPluginRoots(home, cwd);
+	return { roots: raw.roots.filter(r => r.registrySource !== "claude"), warnings: raw.ompWarnings };
+}
 /**
  * Invalidate fs caches for installed-plugin registry files and reset the
  * in-memory plugin roots cache. Used by MarketplaceManager clients after
