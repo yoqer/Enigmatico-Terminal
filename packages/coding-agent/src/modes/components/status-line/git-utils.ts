@@ -1,13 +1,26 @@
 /**
- * Extract "owner/repo" from a GitHub remote URL.
- * Handles HTTPS, SSH (scp-style), and git:// protocols.
+ * Extract the host and "owner/repo" path from a git remote URL.
+ * Handles HTTPS (`https://host/owner/repo.git`), SSH scp-style (`git@host:owner/repo.git`),
+ * and git:// protocols.
  *
- * @returns "owner/repo" or null if the URL isn't a recognized GitHub remote.
+ * @returns `{ host, repo }` or null if the URL can't be parsed.
  */
-export function parseGitHubRepo(remoteUrl: string): string | null {
-	const match = remoteUrl.match(/github\.com[:/]([^/]+\/[^/]+)/);
-	if (!match) return null;
-	return match[1].replace(/\.git$/, "");
+export function parseGitRemote(remoteUrl: string): { host: string; repo: string } | null {
+	// SSH scp-style only: git@github.com:owner/repo.git (no :// scheme)
+	const scpMatch = remoteUrl.match(/^git@([^:]+):([^/]+\/[^/]+?)(?:\.git)?$/);
+	if (scpMatch) {
+		return { host: scpMatch[1], repo: scpMatch[2] };
+	}
+	// HTTPS / git:// URLs
+	try {
+		const parsed = new URL(remoteUrl);
+		const host = parsed.hostname;
+		const repo = parsed.pathname.replace(/^\//, "").replace(/\.git$/, "");
+		if (host && repo.includes("/")) return { host, repo };
+	} catch {
+		// not a valid URL
+	}
+	return null;
 }
 
 /**
